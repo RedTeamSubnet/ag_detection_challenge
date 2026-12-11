@@ -26,7 +26,7 @@ fi
 
 ## --- Variables --- ##
 # Load from environment variables:
-VERSION_FILE_PATH="${VERSION_FILE_PATH:-./src/bv_challenge/__version__.py}"
+VERSION_FILE_PATH="${VERSION_FILE_PATH:-./src/ag_detection/__version__.py}"
 
 
 _BUMP_TYPE=""

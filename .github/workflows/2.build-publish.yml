@@ -45,30 +45,30 @@ jobs:
       # - name: Build and export
       #   uses: docker/build-push-action@v7
       #   with:
-      #     context: ./src/bv_challenge/challenge
+      #     context: ./src/ag_detection/challenge
       #     secrets: |
       #       "HASH_PASSWORD=${{ secrets.DOCKER_UID_HASH_PASSWORD }}"
       #     load: true
-      #     cache-from: type=registry,ref=${{ secrets.DOCKERHUB_USERNAME }}/rest-bv-challenge:cache-latest
-      #     tags: ${{ secrets.DOCKERHUB_USERNAME }}/rest-bv-challenge:test
+      #     cache-from: type=registry,ref=${{ secrets.DOCKERHUB_USERNAME }}/rest-agd-challenge:cache-latest
+      #     tags: ${{ secrets.DOCKERHUB_USERNAME }}/rest-agd-challenge:test
       # - name: Test docker image
       #   run: |
-      #     docker run --rm -dt -p 10001:10001 ${{ secrets.DOCKERHUB_USERNAME }}/rest-bv-challenge:test
+      #     docker run --rm -dt -p 10001:10001 ${{ secrets.DOCKERHUB_USERNAME }}/rest-agd-challenge:test
       #     sleep 3
       #     curl -s http://localhost:10001/ping | grep "Pong"
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
-          context: ./src/bv_challenge/challenge
+          context: ./src/ag_detection/challenge
           secrets: |
             "HASH_PASSWORD=${{ secrets.DOCKER_UID_HASH_PASSWORD }}"
           platforms: linux/amd64
           # platforms: linux/amd64,linux/arm64
-          cache-from: type=registry,ref=${{ secrets.DOCKERHUB_USERNAME }}/rest-bv-challenge:cache-latest
-          cache-to: type=registry,ref=${{ secrets.DOCKERHUB_USERNAME }}/rest-bv-challenge:cache-latest,mode=max
+          cache-from: type=registry,ref=${{ secrets.DOCKERHUB_USERNAME }}/rest-agd-challenge:cache-latest
+          cache-to: type=registry,ref=${{ secrets.DOCKERHUB_USERNAME }}/rest-agd-challenge:cache-latest,mode=max
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/rest-bv-challenge:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/rest-bv-challenge:${{ env._VERSION }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/rest-agd-challenge:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/rest-agd-challenge:${{ env._VERSION }}
           push: true
       - name: Trigger release
         env:

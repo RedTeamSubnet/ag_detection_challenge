@@ -21,7 +21,7 @@ import subprocess
 import pytest
 from fastapi.testclient import TestClient
 
-from src.bv_challenge.challenge.api.main import app
+from src.ag_detection.challenge.api.main import app
 
 client = TestClient(app)
 

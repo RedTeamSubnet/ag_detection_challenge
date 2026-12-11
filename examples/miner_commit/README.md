@@ -1,6 +1,6 @@
-# Miner Commit - Bot Virus Challenge
+# Miner Commit - Agent Detection Challenge
 
-This is a miner commit API example for Bot Virus Challenge.
+This is a miner commit API example for Agent Detection Challenge.
 
 ## ✨ Features
 
@@ -131,8 +131,8 @@ curl -s -X POST http://localhost:10002/solve -H "Content-Type: application/json"
 To build the docker image, run the following command:
 
 ```sh
-docker build -t myhub/rest-bv-commit:0.0.1 .
+docker build -t myhub/rest-agd-commit:0.0.1 .
 
 # For MacOS (Apple Silicon) to build AMD64:
-DOCKER_BUILDKIT=1 docker build --platform linux/amd64 -t myhub/rest-bv-commit:0.0.1 .
+DOCKER_BUILDKIT=1 docker build --platform linux/amd64 -t myhub/rest-agd-commit:0.0.1 .
 ```

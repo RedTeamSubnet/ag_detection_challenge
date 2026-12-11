@@ -22,7 +22,7 @@ const { webcrypto } = require("crypto");
 
 const subtle = webcrypto.subtle;
 const JS_DIR = path.join(
-  __dirname, "..", "..", "src", "bv_challenge", "challenge",
+  __dirname, "..", "..", "src", "ag_detection", "challenge",
   "templates", "html", "static", "js"
 );
 

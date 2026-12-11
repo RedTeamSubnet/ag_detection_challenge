@@ -1,4 +1,4 @@
-"""Simple Selenium bot for the Bot Virus challenge page.
+"""Simple Selenium bot for the Agent Detection challenge page.
 
 Steps, in order:
 1. Click click-here-1, click-here-2, click-here-3.

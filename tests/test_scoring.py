@@ -1,7 +1,7 @@
 import math
 
-from src.bv_challenge.challenge.api.endpoints.challenge import scoring
-from src.bv_challenge.challenge.api.endpoints.challenge.scoring import (
+from src.ag_detection.challenge.api.endpoints.challenge import scoring
+from src.ag_detection.challenge.api.endpoints.challenge.scoring import (
     score_with_metrics_processor,
 )
 

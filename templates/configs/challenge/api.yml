@@ -1,8 +1,8 @@
 env: LOCAL
 debug: false
 api:
-  title: "Bot Virus Challenge"
-  slug: rest-bv-challenge
+  title: "Agent Detection Challenge"
+  slug: rest-agd-challenge
   http_scheme: http
   bind_host: "0.0.0.0"
   port: 10001

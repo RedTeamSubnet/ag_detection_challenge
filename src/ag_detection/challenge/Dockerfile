@@ -5,20 +5,20 @@ ARG PYTHON_VERSION=3.10
 ARG BASE_IMAGE=python:${PYTHON_VERSION}-slim-trixie
 
 ARG DEBIAN_FRONTEND=noninteractive
-ARG BV_CHALLENGE_API_SLUG="rest-bv-challenge"
+ARG AGD_CHALLENGE_API_SLUG="rest-agd-challenge"
 
 
 ## Here is the builder image:
 FROM ${BASE_IMAGE} AS builder
 
 ARG DEBIAN_FRONTEND
-ARG BV_CHALLENGE_API_SLUG
+ARG AGD_CHALLENGE_API_SLUG
 
 ENV	UV_LINK_MODE=copy
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-WORKDIR "/usr/src/${BV_CHALLENGE_API_SLUG}"
+WORKDIR "/usr/src/${AGD_CHALLENGE_API_SLUG}"
 
 RUN --mount=type=cache,target=/root/.cache,sharing=locked \
 	_BUILD_TARGET_ARCH=$(uname -m) && \
@@ -36,32 +36,32 @@ RUN	--mount=type=cache,target=/root/.cache,sharing=locked \
 FROM ${BASE_IMAGE} AS base
 
 ARG DEBIAN_FRONTEND
-ARG BV_CHALLENGE_API_SLUG
+ARG AGD_CHALLENGE_API_SLUG
 
-ARG BV_CHALLENGE_HOME_DIR="/app"
-ARG BV_CHALLENGE_API_DIR="${BV_CHALLENGE_HOME_DIR}/${BV_CHALLENGE_API_SLUG}"
-ARG BV_CHALLENGE_API_CONFIGS_DIR="/etc/${BV_CHALLENGE_API_SLUG}"
-ARG BV_CHALLENGE_API_DATA_DIR="/var/lib/${BV_CHALLENGE_API_SLUG}"
-ARG BV_CHALLENGE_API_LOGS_DIR="/var/log/${BV_CHALLENGE_API_SLUG}"
-ARG BV_CHALLENGE_API_TMP_DIR="/tmp/${BV_CHALLENGE_API_SLUG}"
-ARG BV_CHALLENGE_API_PORT=10001
-ARG BV_CHALLENGE_API_DOCS_ENABLED=true
-## echo "BV_CHALLENGE_USER_PASSWORD123" | openssl passwd -6 -stdin
+ARG AGD_CHALLENGE_HOME_DIR="/app"
+ARG AGD_CHALLENGE_API_DIR="${AGD_CHALLENGE_HOME_DIR}/${AGD_CHALLENGE_API_SLUG}"
+ARG AGD_CHALLENGE_API_CONFIGS_DIR="/etc/${AGD_CHALLENGE_API_SLUG}"
+ARG AGD_CHALLENGE_API_DATA_DIR="/var/lib/${AGD_CHALLENGE_API_SLUG}"
+ARG AGD_CHALLENGE_API_LOGS_DIR="/var/log/${AGD_CHALLENGE_API_SLUG}"
+ARG AGD_CHALLENGE_API_TMP_DIR="/tmp/${AGD_CHALLENGE_API_SLUG}"
+ARG AGD_CHALLENGE_API_PORT=10001
+ARG AGD_CHALLENGE_API_DOCS_ENABLED=true
+## echo "AGD_CHALLENGE_USER_PASSWORD123" | openssl passwd -6 -stdin
 ARG HASH_PASSWORD="\$6\$Ex9TNhjjLMtBMG.j\$X4psLehOPZ2Q0GOnzqjShmzcUg4SvjNV663a6wBQA78/sk5JjDzDPOurHBjPCTem2IwM4lbO/c1jkUJYMouOu/"
 ARG UID=1000
 ARG GID=11000
-ARG USER=bv-user
-ARG GROUP=bv-group
+ARG USER=agd-user
+ARG GROUP=agd-group
 
-ENV BV_CHALLENGE_API_SLUG="${BV_CHALLENGE_API_SLUG}" \
-	BV_CHALLENGE_HOME_DIR="${BV_CHALLENGE_HOME_DIR}" \
-	BV_CHALLENGE_API_DIR="${BV_CHALLENGE_API_DIR}" \
-	BV_CHALLENGE_API_CONFIGS_DIR="${BV_CHALLENGE_API_CONFIGS_DIR}" \
-	BV_CHALLENGE_API_DATA_DIR="${BV_CHALLENGE_API_DATA_DIR}" \
-	BV_CHALLENGE_API_LOGS_DIR="${BV_CHALLENGE_API_LOGS_DIR}" \
-	BV_CHALLENGE_API_TMP_DIR="${BV_CHALLENGE_API_TMP_DIR}" \
-	BV_CHALLENGE_API_PORT=${BV_CHALLENGE_API_PORT} \
-	BV_CHALLENGE_API_DOCS_ENABLED=${BV_CHALLENGE_API_DOCS_ENABLED} \
+ENV AGD_CHALLENGE_API_SLUG="${AGD_CHALLENGE_API_SLUG}" \
+	AGD_CHALLENGE_HOME_DIR="${AGD_CHALLENGE_HOME_DIR}" \
+	AGD_CHALLENGE_API_DIR="${AGD_CHALLENGE_API_DIR}" \
+	AGD_CHALLENGE_API_CONFIGS_DIR="${AGD_CHALLENGE_API_CONFIGS_DIR}" \
+	AGD_CHALLENGE_API_DATA_DIR="${AGD_CHALLENGE_API_DATA_DIR}" \
+	AGD_CHALLENGE_API_LOGS_DIR="${AGD_CHALLENGE_API_LOGS_DIR}" \
+	AGD_CHALLENGE_API_TMP_DIR="${AGD_CHALLENGE_API_TMP_DIR}" \
+	AGD_CHALLENGE_API_PORT=${AGD_CHALLENGE_API_PORT} \
+	AGD_CHALLENGE_API_DOCS_ENABLED=${AGD_CHALLENGE_API_DOCS_ENABLED} \
 	UID=${UID} \
 	GID=${GID} \
 	USER=${USER} \
@@ -112,21 +112,21 @@ RUN --mount=type=secret,id=HASH_PASSWORD \
 	echo "alias ls='ls -aF --group-directories-first --color=auto'" >> "/home/${USER}/.bashrc" && \
 	echo -e "alias ll='ls -alhF --group-directories-first --color=auto'\n" >> "/home/${USER}/.bashrc" && \
 	rm -rfv /var/lib/apt/lists/* /var/cache/apt/archives/* /tmp/* /root/.cache/* "/home/${USER}/.cache/*" && \
-	mkdir -pv "${BV_CHALLENGE_API_DIR}" \
-		"${BV_CHALLENGE_API_CONFIGS_DIR}" \
-		"${BV_CHALLENGE_API_DATA_DIR}" \
-		"${BV_CHALLENGE_API_LOGS_DIR}" \
-		"${BV_CHALLENGE_API_TMP_DIR}" && \
+	mkdir -pv "${AGD_CHALLENGE_API_DIR}" \
+		"${AGD_CHALLENGE_API_CONFIGS_DIR}" \
+		"${AGD_CHALLENGE_API_DATA_DIR}" \
+		"${AGD_CHALLENGE_API_LOGS_DIR}" \
+		"${AGD_CHALLENGE_API_TMP_DIR}" && \
 	chown -Rc "${USER}:${GROUP}" \
-		"${BV_CHALLENGE_HOME_DIR}" \
-		"${BV_CHALLENGE_API_CONFIGS_DIR}" \
-		"${BV_CHALLENGE_API_DATA_DIR}" \
-		"${BV_CHALLENGE_API_LOGS_DIR}" \
-		"${BV_CHALLENGE_API_TMP_DIR}" && \
-	find "${BV_CHALLENGE_API_DIR}" "${BV_CHALLENGE_API_CONFIGS_DIR}" "${BV_CHALLENGE_API_DATA_DIR}" -type d -exec chmod -c 770 {} + && \
-	find "${BV_CHALLENGE_API_DIR}" "${BV_CHALLENGE_API_CONFIGS_DIR}" "${BV_CHALLENGE_API_DATA_DIR}" -type d -exec chmod -c ug+s {} + && \
-	find "${BV_CHALLENGE_API_LOGS_DIR}" "${BV_CHALLENGE_API_TMP_DIR}" -type d -exec chmod -c 775 {} + && \
-	find "${BV_CHALLENGE_API_LOGS_DIR}" "${BV_CHALLENGE_API_TMP_DIR}" -type d -exec chmod -c +s {} +
+		"${AGD_CHALLENGE_HOME_DIR}" \
+		"${AGD_CHALLENGE_API_CONFIGS_DIR}" \
+		"${AGD_CHALLENGE_API_DATA_DIR}" \
+		"${AGD_CHALLENGE_API_LOGS_DIR}" \
+		"${AGD_CHALLENGE_API_TMP_DIR}" && \
+	find "${AGD_CHALLENGE_API_DIR}" "${AGD_CHALLENGE_API_CONFIGS_DIR}" "${AGD_CHALLENGE_API_DATA_DIR}" -type d -exec chmod -c 770 {} + && \
+	find "${AGD_CHALLENGE_API_DIR}" "${AGD_CHALLENGE_API_CONFIGS_DIR}" "${AGD_CHALLENGE_API_DATA_DIR}" -type d -exec chmod -c ug+s {} + && \
+	find "${AGD_CHALLENGE_API_LOGS_DIR}" "${AGD_CHALLENGE_API_TMP_DIR}" -type d -exec chmod -c 775 {} + && \
+	find "${AGD_CHALLENGE_API_LOGS_DIR}" "${AGD_CHALLENGE_API_TMP_DIR}" -type d -exec chmod -c +s {} +
 
 ENV LANG=en_US.UTF-8 \
 	LANGUAGE=en_US.UTF-8 \
@@ -138,17 +138,17 @@ COPY --from=builder --chown=${UID}:${GID} /install /usr/local
 ## Here is the final image:
 FROM base AS app
 
-WORKDIR "${BV_CHALLENGE_API_DIR}"
-COPY --chown=${UID}:${GID} ./api ${BV_CHALLENGE_API_DIR}/api
-COPY --chown=${UID}:${GID} ./commit ${BV_CHALLENGE_API_DIR}/commit
+WORKDIR "${AGD_CHALLENGE_API_DIR}"
+COPY --chown=${UID}:${GID} ./api ${AGD_CHALLENGE_API_DIR}/api
+COPY --chown=${UID}:${GID} ./commit ${AGD_CHALLENGE_API_DIR}/commit
 COPY --chown=${UID}:${GID} --chmod=770 ./scripts/*.sh /usr/local/bin/
 
-# VOLUME ["${BV_CHALLENGE_API_DATA_DIR}"]
-# EXPOSE ${BV_CHALLENGE_API_PORT}
+# VOLUME ["${AGD_CHALLENGE_API_DATA_DIR}"]
+# EXPOSE ${AGD_CHALLENGE_API_PORT}
 
 # USER ${UID}:${GID}
 # HEALTHCHECK --start-period=30s --start-interval=1s --interval=5m --timeout=5s --retries=3 \
-# 	CMD curl -f http://localhost:${BV_CHALLENGE_API_PORT}/ping || exit 1
+# 	CMD curl -f http://localhost:${AGD_CHALLENGE_API_PORT}/ping || exit 1
 
 ENTRYPOINT ["docker-entrypoint.sh"]
-# CMD ["-b", "uvicorn api.main:app --host=0.0.0.0 --port=${BV_CHALLENGE_API_PORT:-10001} --no-access-log --no-server-header --proxy-headers --forwarded-allow-ips='*'"]
+# CMD ["-b", "uvicorn api.main:app --host=0.0.0.0 --port=${AGD_CHALLENGE_API_PORT:-10001} --no-access-log --no-server-header --proxy-headers --forwarded-allow-ips='*'"]

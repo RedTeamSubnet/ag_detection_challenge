@@ -34,12 +34,12 @@ fi
 # Load from environment variables:
 BASE_IMAGE=${BASE_IMAGE:-}
 IMG_REGISTRY=${IMG_REGISTRY:-redteamsubnet61}
-IMG_REPO=${PROJECT_SLUG:-rest-bv-challenge}
+IMG_REPO=${PROJECT_SLUG:-rest-agd-challenge}
 IMG_VERSION=${IMG_VERSION:-$(./scripts/get-version.sh)}
 IMG_SUBTAG=${IMG_SUBTAG:-}
 IMG_PLATFORM=${IMG_PLATFORM:-$(uname -m)}
-DOCKERFILE_PATH=${DOCKERFILE_PATH:-./src/bv_challenge/challenge/Dockerfile}
-CONTEXT_PATH=${CONTEXT_PATH:-./src/bv_challenge/challenge}
+DOCKERFILE_PATH=${DOCKERFILE_PATH:-./src/ag_detection/challenge/Dockerfile}
+CONTEXT_PATH=${CONTEXT_PATH:-./src/ag_detection/challenge}
 
 HASH_PASSWORD="${HASH_PASSWORD:-}"
 IMG_ARGS="${IMG_ARGS:-}"
@@ -73,11 +73,11 @@ OPTIONS:
     -x, --cross-compile          Enable cross compilation. Default: false
     -b, --base-image [IMAGE]     Base image to use.
     -g, --registry [REGISTRY]    Container registry. Default: redteamsubnet61
-    -r, --repo [REPO]            Image repository. Default: rest-bv-challenge
+    -r, --repo [REPO]            Image repository. Default: rest-agd-challenge
     -v, --version [VERSION]      Image version tag.
     -s, --subtag [SUBTAG]        Additional image subtag.
-    -d, --dockerfile [PATH]      Path to Dockerfile. Default: ./src/bv_challenge/challenge/Dockerfile
-    -t, --context-path [PATH]    Build context path. Default: ./src/bv_challenge/challenge
+    -d, --dockerfile [PATH]      Path to Dockerfile. Default: ./src/ag_detection/challenge/Dockerfile
+    -t, --context-path [PATH]    Build context path. Default: ./src/ag_detection/challenge
     -h, --help                   Show this help message.
 
 EXAMPLES:

@@ -3,9 +3,9 @@ import logging
 # import pytest
 
 # try:
-#     from bv_challenge import MyController
+#     from ag_detection import MyController
 # except ImportError:
-#     from src.bv_challenge import MyController
+#     from src.ag_detection import MyController
 
 
 logger = logging.getLogger(__name__)

@@ -1,6 +1,6 @@
-# Bot Virus Challenge
+# Agent Detection Challenge
 
-Bot Virus Challenge is a RedTeam Subnet evaluation service for miner-supplied bot submissions. It builds a submitted miner image, runs it through the configured bot checks, and returns scoring feedback.
+Agent Detection Challenge is a RedTeam Subnet evaluation service for miner-supplied bot submissions. It builds a submitted miner image, runs it through the configured bot checks, and returns scoring feedback.
 
 Canonical product docs: <https://docs.theredteam.io/latest/challenges/bot-virus-challenge>.
 
@@ -21,8 +21,8 @@ The Bot Runner is an internal service. Its implementation is not part of this pu
 Prerequisites: Docker Engine and Docker Compose. Python 3.10+ is needed only for local development.
 
 ```sh
-git clone https://github.com/RedTeamSubnet/bot-virus-challenge.git
-cd bot-virus-challenge
+git clone https://github.com/RedTeamSubnet/ag_detection_challenge.git
+cd ag_detection_challenge
 cp .env.example .env
 ./compose.sh validate
 ./compose.sh start -l
@@ -60,8 +60,8 @@ Copy `.env.example` before changing values. Keep secrets and deployment-specific
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `BV_CHALLENGE_API_PORT` | `10001` | Public challenge API port. |
-| `BV_CHALLENGE_API_KEY` | required | API key required by `POST /score`; use 9–128 alphanumeric or hyphen characters. |
+| `AGD_CHALLENGE_API_PORT` | `10001` | Public challenge API port. |
+| `AGD_CHALLENGE_API_KEY` | required | API key required by `POST /score`; use 9–128 alphanumeric or hyphen characters. |
 
 ## Miner evaluation workflow
 
@@ -83,11 +83,11 @@ curl -s http://localhost:10001/result | jq
 
 ### Score API authentication
 
-`POST /score` requires `X-API-Key`; `GET /task`, `GET /result`, health, and documentation endpoints remain unauthenticated. Set a strong value in `BV_CHALLENGE_API_KEY` before starting the service and distribute it only to authorized score clients.
+`POST /score` requires `X-API-Key`; `GET /task`, `GET /result`, health, and documentation endpoints remain unauthenticated. Set a strong value in `AGD_CHALLENGE_API_KEY` before starting the service and distribute it only to authorized score clients.
 
 ```sh
 curl -sS -X POST http://localhost:10001/score \
-  -H "X-API-Key: $BV_CHALLENGE_API_KEY" \
+  -H "X-API-Key: $AGD_CHALLENGE_API_KEY" \
   -H 'Content-Type: application/json' \
   --data @score-payload.json | jq
 ```
@@ -108,5 +108,5 @@ pre-commit install
 ```
 
 - [Miner commit example and submission requirements](examples/miner_commit/README.md)
-- [Score submission skill](skills/bv-score-submission/SKILL.md)
+- [Score submission skill](skills/agd-score-submission/SKILL.md)
 - [Release notes](docs/release-notes.md)

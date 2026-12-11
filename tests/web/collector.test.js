@@ -18,7 +18,7 @@ const { createCollector, SECTION_KEYS } = require(path.join(
   "..",
   "..",
   "src",
-  "bv_challenge",
+  "ag_detection",
   "challenge",
   "templates",
   "html",

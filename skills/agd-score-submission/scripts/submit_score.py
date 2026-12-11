@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Submit a local Bot Virus Challenge miner submission to /score."""
+"""Submit a local Agent Detection Challenge miner submission to /score."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from urllib.request import Request, urlopen
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_SUBMISSION_DIR = REPOSITORY_ROOT / "src/bv_challenge/challenge/commit/bot"
+DEFAULT_SUBMISSION_DIR = REPOSITORY_ROOT / "src/ag_detection/challenge/commit/bot"
 
 
 def request_json(
@@ -46,8 +46,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--base-url", default="http://localhost:10001", help="Challenge API base URL.")
     parser.add_argument(
         "--api-key",
-        default=os.environ.get("BV_CHALLENGE_API_KEY"),
-        help="API key; defaults to BV_CHALLENGE_API_KEY.",
+        default=os.environ.get("AGD_CHALLENGE_API_KEY"),
+        help="API key; defaults to AGD_CHALLENGE_API_KEY.",
     )
     parser.add_argument(
         "--submission-dir",
@@ -79,7 +79,7 @@ def read_submission(path: Path) -> list[dict[str, str]]:
 def main() -> int:
     args = parse_args()
     if not args.api_key:
-        print("BV_CHALLENGE_API_KEY or --api-key is required.", file=sys.stderr)
+        print("AGD_CHALLENGE_API_KEY or --api-key is required.", file=sys.stderr)
         return 2
     base_url = args.base_url.rstrip("/")
     try:

@@ -5,7 +5,7 @@ heuristics — those live in the private detector). It must accept well-formed
 payloads and reject malformed / tampered ones before they reach the wheel.
 """
 
-from src.bv_challenge.challenge.api.endpoints.challenge import scoring
+from src.ag_detection.challenge.api.endpoints.challenge import scoring
 
 
 def _valid_payload() -> dict:

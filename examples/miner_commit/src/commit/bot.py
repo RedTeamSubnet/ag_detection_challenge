@@ -1,4 +1,4 @@
-"""WebKitGTK runner for the Bot Virus browser check."""
+"""WebKitGTK runner for the Agent Detection browser check."""
 
 from __future__ import annotations
 

@@ -1,25 +1,25 @@
 services:
   challenge-api:
-    image: redteamsubnet61/rest-bv-challenge:2.0.1
-    container_name: bot_virus_v2
+    image: redteamsubnet61/rest-agd-challenge:2.0.1
+    container_name: agd_challenge_v2
     build:
-      context: ./src/bv_challenge/challenge
+      context: ./src/ag_detection/challenge
     platform: linux/amd64
     restart: unless-stopped
     environment:
       TERM: ${TERM:-xterm}
       TZ: ${TZ:-Asia/Seoul}
-      BV_CHALLENGE_API_PORT: ${BV_CHALLENGE_API_PORT:-10001}
-      BV_CHALLENGE_API_KEY: ${BV_CHALLENGE_API_KEY:-dev-challenge-key-change-me}
-      BV_BOT_RUNNER_ENDPOINT: ${BV_BOT_RUNNER_ENDPOINT:-http://bot-runner-vm:8000}
-      BV_BOT_RUNNER_KEY: ${BV_BOT_RUNNER_KEY:-dev-bot-runner-key-change-me}
-      BV_CHALLENGE_BOT_TIMEOUT: ${BV_CHALLENGE_BOT_TIMEOUT:-120}
+      AGD_CHALLENGE_API_PORT: ${AGD_CHALLENGE_API_PORT:-10001}
+      AGD_CHALLENGE_API_KEY: ${AGD_CHALLENGE_API_KEY:-dev-challenge-key-change-me}
+      AGD_BOT_RUNNER_ENDPOINT: ${AGD_BOT_RUNNER_ENDPOINT:-http://bot-runner-vm:8000}
+      AGD_BOT_RUNNER_KEY: ${AGD_BOT_RUNNER_KEY:-dev-bot-runner-key-change-me}
+      AGD_CHALLENGE_BOT_TIMEOUT: ${AGD_CHALLENGE_BOT_TIMEOUT:-120}
     env_file:
       - path: .env
         required: false
     volumes:
-      - "./volumes/configs/rest-bv-challenge:${BV_CHALLENGE_API_CONFIGS_DIR:-/etc/rest-bv-challenge}"
-      - "./volumes/storage/rest-bv-challenge/logs:${BV_CHALLENGE_API_LOGS_DIR:-/var/log/rest-bv-challenge}"
-      - "./volumes/storage/rest-bv-challenge/data:${BV_CHALLENGE_API_DATA_DIR:-/var/lib/rest-bv-challenge}"
+      - "./volumes/configs/rest-agd-challenge:${AGD_CHALLENGE_API_CONFIGS_DIR:-/etc/rest-agd-challenge}"
+      - "./volumes/storage/rest-agd-challenge/logs:${AGD_CHALLENGE_API_LOGS_DIR:-/var/log/rest-agd-challenge}"
+      - "./volumes/storage/rest-agd-challenge/data:${AGD_CHALLENGE_API_DATA_DIR:-/var/lib/rest-agd-challenge}"
     ports:
-      - "${BV_CHALLENGE_API_PORT:-10001}:${BV_CHALLENGE_API_PORT:-10001}"
+      - "${AGD_CHALLENGE_API_PORT:-10001}:${AGD_CHALLENGE_API_PORT:-10001}"

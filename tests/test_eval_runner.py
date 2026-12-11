@@ -11,13 +11,13 @@ score aggregation.
 
 import pytest
 
-from src.bv_challenge.challenge.api.endpoints.challenge import eval_runner
-from src.bv_challenge.challenge.api.endpoints.challenge.eval_runner import (
+from src.ag_detection.challenge.api.endpoints.challenge import eval_runner
+from src.ag_detection.challenge.api.endpoints.challenge.eval_runner import (
     EvalOutcome,
     process_eval,
     run_scoring,
 )
-from src.bv_challenge.challenge.api.endpoints.challenge.session_store import RunStore
+from src.ag_detection.challenge.api.endpoints.challenge.session_store import RunStore
 
 
 # --------------------------------------------------------------------------- #

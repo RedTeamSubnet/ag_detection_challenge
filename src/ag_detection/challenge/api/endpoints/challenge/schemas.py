@@ -11,7 +11,7 @@ from api.core.constants import ALPHANUM_REGEX
 
 _COMMIT_DIR = Path(
     os.getenv(
-        "BV_CHALLENGE_API_DIR",
+        "AGD_CHALLENGE_API_DIR",
         str(Path(__file__).resolve().parents[3]),
     )
 ) / "commit"

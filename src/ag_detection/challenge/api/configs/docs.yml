@@ -5,7 +5,7 @@ api:
     docs_url: "{api_prefix}/docs"
     redoc_url: "{api_prefix}/redoc"
     swagger_ui_oauth2_redirect_url: "{api_prefix}/docs/oauth2-redirect"
-    summary: "This is the API documentation for the Bot Virus Challenge API."
+    summary: "This is the API documentation for the Agent Detection Challenge API."
     openapi_tags:
       - name: "Utils"
         description: "Useful utility endpoints."

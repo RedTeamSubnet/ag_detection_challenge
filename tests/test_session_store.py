@@ -1,4 +1,4 @@
-from src.bv_challenge.challenge.api.endpoints.challenge.session_store import RunStore
+from src.ag_detection.challenge.api.endpoints.challenge.session_store import RunStore
 
 
 def test_record_once_and_dedup() -> None:

@@ -3,7 +3,7 @@
 from enum import Enum
 
 
-ENV_PREFIX = "BV_"
+ENV_PREFIX = "AGD_"
 ENV_PREFIX_API = f"{ENV_PREFIX}CHALLENGE_API_"
 
 

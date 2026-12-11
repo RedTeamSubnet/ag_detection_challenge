@@ -1,6 +1,6 @@
 services:
   miner-api:
-    image: myhub/rest-bv-commit:latest
+    image: myhub/rest-agd-commit:latest
     build:
       context: .
     restart: unless-stopped
