@@ -1,0 +1,4 @@
+[submodule "src/modules/rest-agent-automation"]
+	path = src/modules/rest-agent-automation
+	url = https://github.com/RedTeamSubnet/rest-agent-automation.git
+	update = none
