@@ -10,10 +10,10 @@ from api.config import config
 from api.logger import logger
 
 
-def build_agent_orders() -> List[Dict[str, Any]]:
-    """Return the agents in a shuffled run order, one entry per agent.
+def build_agent_orders(run_id: str) -> List[Dict[str, Any]]:
+    """Return the agents in a shuffled order, one entry per agent.
 
-    Each entry: order_number, session_id, agent_name, agent_url, run_id, status.
+    All entries share the score request's run_id; each gets its own session_id.
     """
     agents = list(config.challenge.agents)
     # SystemRandom draws from OS entropy, so the order is not predictable.
@@ -26,7 +26,7 @@ def build_agent_orders() -> List[Dict[str, Any]]:
             "session_id": uuid.uuid4().hex,
             "agent_name": agent.name,
             "agent_url": f"{base_url}{agent.path}",
-            "run_id": uuid.uuid4().hex,
+            "run_id": run_id,
             "status": "pending",
         }
         for index, agent in enumerate(agents, start=1)

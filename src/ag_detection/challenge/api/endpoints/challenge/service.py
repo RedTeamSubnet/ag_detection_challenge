@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 
+import copy
 import os
 import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
@@ -28,37 +29,39 @@ _agent_orders: List[Dict[str, Any]] = []
 _web_arrivals: Dict[str, str] = {}
 _web_lock = threading.Lock()
 
-LatestResultValue = Union[float, str, None, Dict[str, float]]
-_latest_result: Dict[str, LatestResultValue] = {
-    "session_id": None,
+_latest_result: Dict[str, Any] = {
+    "run_id": None,
     "score": None,
     "feedback": "",
     "phase": "not_started",
-    "category_scores": {},
+    "sessions": [],
 }
 
 
-def _set_latest_result(
-    *,
-    session_id: str,
-    score: float,
-    feedback: str,
-    phase: str,
-    category_scores: Union[Dict[str, float], None] = None,
-) -> None:
+def _reset_run_state(run_id: str) -> None:
+    """Clear the previous run: latest result, orders, and arrival registry."""
+    global _agent_orders
+    _agent_orders = []
+    with _web_lock:
+        _web_arrivals.clear()
+    _latest_result.clear()
     _latest_result.update(
         {
-            "session_id": session_id,
-            "score": score,
-            "feedback": feedback,
-            "phase": phase,
-            "category_scores": dict(category_scores or {}),
+            "run_id": run_id,
+            "score": None,
+            "feedback": "",
+            "phase": "running",
+            "sessions": [],
         }
     )
 
 
-def get_result() -> Dict[str, LatestResultValue]:
-    return dict(_latest_result)
+def _finish_run(*, score: float, feedback: str, phase: str) -> None:
+    _latest_result.update({"score": score, "feedback": feedback, "phase": phase})
+
+
+def get_result() -> Dict[str, Any]:
+    return copy.deepcopy(_latest_result)
 
 
 def record_web_arrival(session_id: str, run_id: str) -> bool:
@@ -110,36 +113,42 @@ def _has_arrived(order: Dict[str, Any]) -> bool:
 
 @validate_call
 def score(miner_output: MinerOutput) -> float:
-    # Placeholder scoring: agents are called one by one; final score TBD.
     global _agent_orders
-    session_id = uuid.uuid4().hex
-    logger.info(f"[{session_id}] starting score run")
-    _write_detection_files(miner_output.get_detection_files())
-    _agent_orders = challenge_utils.build_agent_orders()
+    run_id = uuid.uuid4().hex
     cfg = config.challenge
+    logger.info(f"[{run_id}] starting score run")
+    _reset_run_state(run_id)
 
-    for order in _agent_orders:
-        order["status"] = "sent"
-        challenge_utils.send_agent_request(order)
+    try:
+        _write_detection_files(miner_output.get_detection_files())
+        _agent_orders = challenge_utils.build_agent_orders(run_id=run_id)
+        _latest_result["sessions"] = _agent_orders
 
-        deadline = time.monotonic() + cfg.wait_sec
-        while not _has_arrived(order) and time.monotonic() < deadline:
-            time.sleep(_POLL_INTERVAL_SEC)
+        for order in _agent_orders:
+            order["status"] = "sent"
+            challenge_utils.send_agent_request(order)
 
-        if _has_arrived(order):
-            order["status"] = "arrived"
-            logger.info(f"[{session_id}] {order['agent_name']} arrived at /_web")
-            time.sleep(cfg.next_sec)
-        else:
-            order["status"] = "timed_out"
-            logger.warning(
-                f"[{session_id}] {order['agent_name']} timed out after {cfg.wait_sec}s"
-            )
+            deadline = time.monotonic() + cfg.wait_sec
+            while not _has_arrived(order) and time.monotonic() < deadline:
+                time.sleep(_POLL_INTERVAL_SEC)
+
+            if _has_arrived(order):
+                order["status"] = "arrived"
+                logger.info(f"[{run_id}] {order['agent_name']} arrived at /_web")
+                time.sleep(cfg.next_sec)
+            else:
+                order["status"] = "timed_out"
+                logger.warning(
+                    f"[{run_id}] {order['agent_name']} timed out after {cfg.wait_sec}s"
+                )
+    except Exception as err:
+        logger.error(f"[{run_id}] score run failed: {err}")
+        _finish_run(score=0.0, feedback=str(err), phase="error")
+        raise
 
     arrived = sum(1 for o in _agent_orders if o["status"] == "arrived")
     timed_out = sum(1 for o in _agent_orders if o["status"] == "timed_out")
-    _set_latest_result(
-        session_id=session_id,
+    _finish_run(
         score=0.0,
         feedback=f"agents arrived={arrived} timed_out={timed_out}",
         phase="dispatched",
