@@ -42,7 +42,8 @@ def render_web_page(request: Request, session_id: Optional[str], run_id: Optiona
         request=request,
         name="index.html",
         context={
-            "agd_result_endpoint": "/_payload",
+            "agd_result_endpoint": f"{str(config.challenge.web_base).rstrip('/')}/_payload",
+            "agd_api_key": config.challenge.api_key.get_secret_value(),
             "agd_agent_names": [agent.name for agent in config.challenge.agents],
         },
     )
