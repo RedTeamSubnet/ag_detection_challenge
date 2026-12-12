@@ -1,29 +1,25 @@
 # -*- coding: utf-8 -*-
 
 import threading
+import time
 import uuid
-from dataclasses import dataclass, field
-from typing import Dict, Union
+from typing import Any, Dict, List, Union
 
 from pydantic import validate_call
 
 from api.config import config
-from api.core.constants import ErrorCodeEnum
-from api.core.exceptions import BaseHTTPException
+from api.endpoints.challenge.schemas import MinerOutput
 from api.endpoints.challenge import utils as challenge_utils
-from api.endpoints.challenge.schemas import MinerOutput, PayloadRequest
 from api.logger import logger
 
+_POLL_INTERVAL_SEC = 0.5
 
-@dataclass
-class _PendingSession:
-    event: threading.Event
-    score: Union[float, None] = None
-    category_scores: Dict[str, float] = field(default_factory=dict)
-    feedback: Union[str, None] = None
+# Shuffled agent run orders built by the latest score call.
+_agent_orders: List[Dict[str, Any]] = []
 
-
-_pending_sessions: Dict[str, _PendingSession] = {}
+# Global registry of sessions that reached /_web: session_id -> run_id.
+_web_arrivals: Dict[str, str] = {}
+_web_lock = threading.Lock()
 
 LatestResultValue = Union[float, str, None, Dict[str, float]]
 _latest_result: Dict[str, LatestResultValue] = {
@@ -58,101 +54,57 @@ def get_result() -> Dict[str, LatestResultValue]:
     return dict(_latest_result)
 
 
-def _register_session(session_id: str) -> _PendingSession:
-    pending = _PendingSession(event=threading.Event())
-    _pending_sessions[session_id] = pending
-    return pending
+def record_web_arrival(session_id: str, run_id: str) -> bool:
+    """Record an agent hit on /_web. False if it matches no current order."""
+    with _web_lock:
+        known = any(
+            order["session_id"] == session_id and order["run_id"] == run_id
+            for order in _agent_orders
+        )
+        if not known:
+            return False
+        _web_arrivals[session_id] = run_id
+        return True
 
 
-def _unregister_session(session_id: str) -> None:
-    _pending_sessions.pop(session_id, None)
+def _has_arrived(order: Dict[str, Any]) -> bool:
+    with _web_lock:
+        return _web_arrivals.get(order["session_id"]) == order["run_id"]
 
 
 @validate_call
 def score(miner_output: MinerOutput) -> float:
+    # Placeholder scoring: agents are called one by one; final score TBD.
+    global _agent_orders
     session_id = uuid.uuid4().hex
     logger.info(f"[{session_id}] starting score run")
-    pending = _register_session(session_id)
-    try:
-        bot_py = miner_output.get_file("bot.py")
-        dockerfile = miner_output.get_file("Dockerfile")
+    _agent_orders = challenge_utils.build_agent_orders()
+    cfg = config.challenge
 
-        try:
-            challenge_utils.send_build_request(bot_py, dockerfile, session_id)
-        except Exception as err:
-            logger.error(f"[{session_id}] build failed: {err}")
-            _set_latest_result(
-                session_id=session_id,
-                score=0.0,
-                feedback="failed to build miner container",
-                phase="build",
-            )
-            return 0.0
+    for order in _agent_orders:
+        order["status"] = "sent"
+        challenge_utils.send_agent_request(order)
 
-        try:
-            challenge_utils.send_run_web_request(session_id)
-        except Exception as err:
-            logger.error(f"[{session_id}] runner failed: {err}")
-            _set_latest_result(
-                session_id=session_id,
-                score=0.0,
-                feedback="failed to run miner container",
-                phase="run",
-            )
-            return 0.0
+        deadline = time.monotonic() + cfg.agent_wait_timeout
+        while not _has_arrived(order) and time.monotonic() < deadline:
+            time.sleep(_POLL_INTERVAL_SEC)
 
-        signaled = pending.event.wait(timeout=config.challenge.bot_timeout)
-        if signaled and pending.score is not None:
-            final_score = float(pending.score)
-            feedback = pending.feedback or "scored"
-            phase = "completed"
-            category_scores = pending.category_scores
-            logger.info(f"[{session_id}] scorer returned {final_score}")
-        elif signaled and pending.score is None:
-            final_score = 0.0
-            feedback = pending.feedback or "scorer returned no score"
-            phase = "error"
-            category_scores = {}
-            logger.error(
-                f"[{session_id}] scorer returned no score but signaled completion"
-            )
+        if _has_arrived(order):
+            order["status"] = "arrived"
+            logger.info(f"[{session_id}] {order['agent_name']} arrived at /_web")
+            time.sleep(cfg.agent_next_delay)
         else:
-            final_score = float(config.challenge.session_timeout_score)
-            feedback = "scorer timed out"
-            phase = "timeout"
-            category_scores = {}
+            order["status"] = "timed_out"
             logger.warning(
-                f"[{session_id}] no scorer callback within {config.challenge.bot_timeout}s"
+                f"[{session_id}] {order['agent_name']} timed out after {cfg.agent_wait_timeout}s"
             )
 
-        _set_latest_result(
-            session_id=session_id,
-            score=final_score,
-            feedback=feedback,
-            phase=phase,
-            category_scores=category_scores,
-        )
-        return final_score
-    finally:
-        _unregister_session(session_id)
+    _set_latest_result(
+        session_id=session_id,
+        score=0.0,
+        phase="dispatched",
+    )
+    return 0.0
 
 
-@validate_call
-def record_payload(payload: PayloadRequest) -> None:
-    pending = _pending_sessions.get(payload.session_id)
-    if pending is None:
-        logger.error(
-            f"[{payload.session_id}] scorer POSTed score but session not found"
-        )
-        raise BaseHTTPException(
-            error_enum=ErrorCodeEnum.NOT_FOUND,
-            message="Unknown or expired session_id",
-        )
-    pending.score = payload.score
-    pending.category_scores = dict(payload.category_scores)
-    pending.feedback = payload.feedback
-    pending.event.set()
-    logger.info(f"[{payload.session_id}] scorer POSTed score={payload.score}")
-
-
-__all__ = ["score", "record_payload", "get_result"]
+__all__ = ["score", "get_result", "record_web_arrival"]

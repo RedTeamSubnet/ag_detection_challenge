@@ -95,6 +95,10 @@ class MinerOutput(BaseModel):
         )
 
 
+class ScoreResponse(BaseModel):
+    pass
+
+
 class PayloadRequest(BaseModel):
     session_id: constr(strip_whitespace=True, min_length=8, max_length=64, pattern=ALPHANUM_REGEX) = Field(  # type: ignore
         ...,
@@ -113,12 +117,6 @@ class PayloadRequest(BaseModel):
         title="Feedback",
         description="Optional human-readable feedback from the scorer.",
     )
-
-
-class ScoreResponse(BaseModel):
-    session_id: str = Field(..., title="Session ID")
-    score: float = Field(..., ge=0.0, le=1.0, title="Score")
-
 
 __all__ = [
     "CommitFilePM",

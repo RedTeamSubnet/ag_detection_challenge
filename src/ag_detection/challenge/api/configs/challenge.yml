@@ -1,6 +1,48 @@
 challenge:
   bot_timeout: 120
   session_timeout_score: 0.0
+  # Base URL (incl. /api/v1 prefix) of the rest-agent-automation service.
+  agent_service_endpoint: "http://agent-service:8000/api/v1"
+  # X: seconds to wait for the agent to reach /_web before timing out.
+  agent_wait_timeout: 60
+  # Y: seconds to pause after arrival before the next agent.
+  agent_next_delay: 5.0
+  # Timeout for the outgoing agent request.
+  agent_request_timeout: 10
+  # Agent endpoints, called one by one in this order.
+  # The challenge endpoint (/browsers/once) is intentionally excluded.
+  agents:
+    # Agent CLI
+    - name: "claude-code"
+      path: "/agent-cli/claude-code/run"
+    - name: "codex"
+      path: "/agent-cli/codex/run"
+    - name: "muse"
+      path: "/agent-cli/muse/run"
+    - name: "cursor"
+      path: "/agent-cli/cursor/run"
+    # Agent Browser
+    - name: "comet"
+      path: "/agent-browser/comet/once"
+    - name: "hark"
+      path: "/agent-browser/hark/open"
+    - name: "aside-prompt"
+      path: "/agent-browser/aside/prompt"
+    - name: "aside-open"
+      path: "/agent-browser/aside/open"
+    - name: "aibo"
+      path: "/agent-browser/aibo/visit"
+    # Agent API
+    - name: "chatgpt"
+      path: "/agent-api/chatgpt/run"
+    - name: "grok"
+      path: "/agent-api/grok/run"
+    - name: "manus"
+      path: "/agent-api/manus/run"
+    - name: "gemini-deep-research"
+      path: "/agent-api/gemini-deep-research/run"
+    - name: "browserbase"
+      path: "/agent-api/browserbase/session"
 
 bot_runner:
   endpoint: "http://bot-runner:8000"
