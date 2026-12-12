@@ -11,8 +11,6 @@ services:
       TZ: ${TZ:-Asia/Seoul}
       AGD_CHALLENGE_API_PORT: ${AGD_CHALLENGE_API_PORT:-10001}
       AGD_CHALLENGE_API_KEY: ${AGD_CHALLENGE_API_KEY:-dev-challenge-key-change-me}
-      AGD_BOT_RUNNER_ENDPOINT: ${AGD_BOT_RUNNER_ENDPOINT:-http://bot-runner-vm:8000}
-      AGD_BOT_RUNNER_KEY: ${AGD_BOT_RUNNER_KEY:-dev-bot-runner-key-change-me}
       AGD_CHALLENGE_BOT_TIMEOUT: ${AGD_CHALLENGE_BOT_TIMEOUT:-120}
     env_file:
       - path: .env
