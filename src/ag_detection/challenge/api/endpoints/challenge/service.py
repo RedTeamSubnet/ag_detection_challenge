@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import os
 import threading
 import time
 import uuid
@@ -13,7 +14,7 @@ from pydantic import validate_call
 from api.config import config
 from api.core.constants import ErrorCodeEnum
 from api.core.exceptions import BaseHTTPException
-from api.endpoints.challenge.schemas import MinerOutput
+from api.endpoints.challenge.schemas import DETECTIONS_DIR, MinerOutput
 from api.endpoints.challenge import utils as challenge_utils
 from api.logger import logger
 
@@ -73,6 +74,13 @@ def record_web_arrival(session_id: str, run_id: str) -> bool:
         return True
 
 
+def _write_detection_files(files: Dict[str, str]) -> None:
+    for file_name, content in files.items():
+        _tmp = DETECTIONS_DIR / f".{file_name}.tmp"
+        _tmp.write_text(content, encoding="utf-8")
+        os.replace(_tmp, DETECTIONS_DIR / file_name)
+
+
 def render_web_page(
     request: Request, session_id: Optional[str], run_id: Optional[str]
 ):
@@ -106,6 +114,7 @@ def score(miner_output: MinerOutput) -> float:
     global _agent_orders
     session_id = uuid.uuid4().hex
     logger.info(f"[{session_id}] starting score run")
+    _write_detection_files(miner_output.get_detection_files())
     _agent_orders = challenge_utils.build_agent_orders()
     cfg = config.challenge
 
@@ -127,9 +136,12 @@ def score(miner_output: MinerOutput) -> float:
                 f"[{session_id}] {order['agent_name']} timed out after {cfg.wait_sec}s"
             )
 
+    arrived = sum(1 for o in _agent_orders if o["status"] == "arrived")
+    timed_out = sum(1 for o in _agent_orders if o["status"] == "timed_out")
     _set_latest_result(
         session_id=session_id,
         score=0.0,
+        feedback=f"agents arrived={arrived} timed_out={timed_out}",
         phase="dispatched",
     )
     return 0.0

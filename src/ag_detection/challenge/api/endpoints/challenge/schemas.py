@@ -1,81 +1,54 @@
 # -*- coding: utf-8 -*-
 
-import os
 from pathlib import Path
-from typing import Any, List
+from typing import Any, Dict, List
 
 from pydantic import BaseModel, Field, constr, field_validator, model_validator
 
 from api.config import config
 from api.core.constants import ALPHANUM_REGEX
 
-ALLOWED_FILE_NAMES = frozenset({"bot.py", "Dockerfile"})
 MAX_FILE_LINES = 500
-
-
-_COMMIT_DIR = Path(
-    os.getenv(
-        "AGD_CHALLENGE_API_DIR",
-        str(Path(__file__).resolve().parents[3]),
-    )
-) / "commit"
-_BOT_DIR = _COMMIT_DIR / "bot"
-
-
-def _read_example(file_name: str) -> str:
-    try:
-        return (_BOT_DIR / file_name).read_text()
-    except OSError:
-        return ""
-
-
-_BOT_PY_EXAMPLE = _read_example("bot.py")
-_DOCKERFILE_EXAMPLE = _read_example("Dockerfile")
+DETECTIONS_DIR = Path(__file__).resolve().parents[2] / "template" / "static" / "detections"
+COMMIT_FILE_REGEX = r"^[a-z0-9-]+\.js$"
 
 
 class CommitFilePM(BaseModel):
-    file_name: constr(strip_whitespace=True, min_length=4, max_length=64) = Field(  # type: ignore
+    file_name: constr(strip_whitespace=True, pattern=COMMIT_FILE_REGEX, min_length=4, max_length=80) = Field(  # type: ignore
         ...,
         title="File Name",
-        description="Miner file name.",
-        examples=["bot.py", "Dockerfile"],
+        description="Detector file name: <agent_name>.js for a configured agent.",
+        examples=["claude-code.js"],
     )
     content: constr(strip_whitespace=True, min_length=2) = Field(  # type: ignore
         ...,
         title="File Content",
-        description="Content of the file as a string.",
-        examples=[_BOT_PY_EXAMPLE, _DOCKERFILE_EXAMPLE],
+        description="JavaScript defining detect_<agent_name>() on window.",
+        examples=["function detect_claude_code() { return false; }"],
     )
 
-    @field_validator("file_name")
-    @classmethod
-    def _check_file_name(cls, val: str) -> str:
-        if val not in ALLOWED_FILE_NAMES:
-            raise ValueError("Only bot.py and Dockerfile are allowed")
-        return val
+
+def _example_commit_files() -> List[Dict[str, str]]:
+    """Read the detector file of each configured agent for the schema example."""
+    examples = []
+    for agent in config.challenge.agents:
+        _file = DETECTIONS_DIR / f"{agent.name}.js"
+        if _file.is_file():
+            examples.append(
+                {"file_name": _file.name, "content": _file.read_text(encoding="utf-8")}
+            )
+    return examples
 
 
 class MinerOutput(BaseModel):
     commit_files: list[CommitFilePM] = Field(
         ...,
-        min_length=2,
-        max_length=2,
         title="Commit Files",
-        description="Exactly bot.py and Dockerfile.",
+        description="One <agent_name>.js per configured agent.",
     )
     model_config = {
         "json_schema_extra": {
-            "examples": [
-                {
-                    "commit_files": [
-                        {"file_name": "bot.py", "content": _BOT_PY_EXAMPLE},
-                        {
-                            "file_name": "Dockerfile",
-                            "content": _DOCKERFILE_EXAMPLE,
-                        },
-                    ]
-                }
-            ]
+            "examples": [{"commit_files": _example_commit_files()}]
         }
     }
 
@@ -83,8 +56,15 @@ class MinerOutput(BaseModel):
     @classmethod
     def _check_commit_files(cls, val: list[CommitFilePM]) -> list[CommitFilePM]:
         names = [item.file_name for item in val]
-        if set(names) != ALLOWED_FILE_NAMES or len(names) != len(ALLOWED_FILE_NAMES):
-            raise ValueError("commit_files must contain bot.py and Dockerfile once each")
+        expected = {f"{agent.name}.js" for agent in config.challenge.agents}
+        if len(names) != len(set(names)):
+            raise ValueError("commit_files must not contain duplicate file names")
+        if set(names) != expected:
+            missing = sorted(expected - set(names))
+            unknown = sorted(set(names) - expected)
+            raise ValueError(
+                f"commit_files must contain exactly the configured agent files (missing={missing}, unknown={unknown})"
+            )
         for item in val:
             if len(item.content.splitlines()) > MAX_FILE_LINES:
                 raise ValueError(
@@ -92,10 +72,8 @@ class MinerOutput(BaseModel):
                 )
         return val
 
-    def get_file(self, file_name: str) -> str:
-        return next(
-            item.content for item in self.commit_files if item.file_name == file_name
-        )
+    def get_detection_files(self) -> Dict[str, str]:
+        return {item.file_name: item.content for item in self.commit_files}
 
 
 class ScoreResponse(BaseModel):
