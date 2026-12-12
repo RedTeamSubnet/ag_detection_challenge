@@ -12,6 +12,8 @@ services:
       AGD_CHALLENGE_API_PORT: ${AGD_CHALLENGE_API_PORT:-10001}
       AGD_CHALLENGE_API_KEY: ${AGD_CHALLENGE_API_KEY:-dev-challenge-key-change-me}
       AGD_CHALLENGE_BOT_TIMEOUT: ${AGD_CHALLENGE_BOT_TIMEOUT:-120}
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_HOSTNAME:-agd-challenge}
     env_file:
       - path: .env
         required: false
@@ -19,5 +21,6 @@ services:
       - "./volumes/configs/rest-agd-challenge:${AGD_CHALLENGE_API_CONFIGS_DIR:-/etc/rest-agd-challenge}"
       - "./volumes/storage/rest-agd-challenge/logs:${AGD_CHALLENGE_API_LOGS_DIR:-/var/log/rest-agd-challenge}"
       - "./volumes/storage/rest-agd-challenge/data:${AGD_CHALLENGE_API_DATA_DIR:-/var/lib/rest-agd-challenge}"
+      - "./volumes/storage/rest-agd-challenge/tailscale:/var/lib/tailscale"
     ports:
       - "${AGD_CHALLENGE_API_PORT:-10001}:${AGD_CHALLENGE_API_PORT:-10001}"

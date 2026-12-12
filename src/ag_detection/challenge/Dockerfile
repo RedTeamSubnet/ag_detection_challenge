@@ -6,6 +6,7 @@ ARG BASE_IMAGE=python:${PYTHON_VERSION}-slim-trixie
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG AGD_CHALLENGE_API_SLUG="rest-agd-challenge"
+ARG TAILSCALE_VERSION=1.106.5
 
 
 ## Here is the builder image:
@@ -52,6 +53,7 @@ ARG UID=1000
 ARG GID=11000
 ARG USER=agd-user
 ARG GROUP=agd-group
+ARG TAILSCALE_VERSION
 
 ENV AGD_CHALLENGE_API_SLUG="${AGD_CHALLENGE_API_SLUG}" \
 	AGD_CHALLENGE_HOME_DIR="${AGD_CHALLENGE_HOME_DIR}" \
@@ -127,6 +129,16 @@ RUN --mount=type=secret,id=HASH_PASSWORD \
 	find "${AGD_CHALLENGE_API_DIR}" "${AGD_CHALLENGE_API_CONFIGS_DIR}" "${AGD_CHALLENGE_API_DATA_DIR}" -type d -exec chmod -c ug+s {} + && \
 	find "${AGD_CHALLENGE_API_LOGS_DIR}" "${AGD_CHALLENGE_API_TMP_DIR}" -type d -exec chmod -c 775 {} + && \
 	find "${AGD_CHALLENGE_API_LOGS_DIR}" "${AGD_CHALLENGE_API_TMP_DIR}" -type d -exec chmod -c +s {} +
+
+RUN ARCH="$(dpkg --print-architecture)" && \
+	curl -fsSL "https://pkgs.tailscale.com/stable/tailscale_${TAILSCALE_VERSION}_${ARCH}.tgz" -o /tmp/tailscale.tgz && \
+	tar -xzf /tmp/tailscale.tgz -C /tmp && \
+	install -m 0755 "/tmp/tailscale_${TAILSCALE_VERSION}_${ARCH}/tailscale" "/tmp/tailscale_${TAILSCALE_VERSION}_${ARCH}/tailscaled" /usr/local/bin/ && \
+	rm -rf /tmp/tailscale* && \
+	tailscale version
+
+ENV TS_STATE_DIR="/var/lib/tailscale" \
+	TS_SOCKET="/var/run/tailscale/tailscaled.sock"
 
 ENV LANG=en_US.UTF-8 \
 	LANGUAGE=en_US.UTF-8 \
