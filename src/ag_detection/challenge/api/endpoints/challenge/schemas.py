@@ -2,10 +2,11 @@
 
 import os
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Any, List
 
-from pydantic import BaseModel, Field, constr, field_validator
+from pydantic import BaseModel, Field, constr, field_validator, model_validator
 
+from api.config import config
 from api.core.constants import ALPHANUM_REGEX
 
 ALLOWED_FILE_NAMES = frozenset({"bot.py", "Dockerfile"})
@@ -101,28 +102,68 @@ class ScoreResponse(BaseModel):
     pass
 
 
+class DetectionResultPM(BaseModel):
+    agent_name: constr(strip_whitespace=True, min_length=1, max_length=64) = Field(  # type: ignore
+        ...,
+        title="Agent Name",
+        description="Name of the agent the detector ran for.",
+        examples=["claude-code"],
+    )
+    detected: bool = Field(..., title="Detected")
+    raw: Any = Field(default=None, title="Raw", description="Raw detector return value.")
+
+
 class PayloadRequest(BaseModel):
     session_id: constr(strip_whitespace=True, min_length=8, max_length=64, pattern=ALPHANUM_REGEX) = Field(  # type: ignore
         ...,
         title="Session ID",
-        description="Session identifier the scorer received for the run.",
+        description="Session identifier from the /_web URL.",
     )
-    score: float = Field(..., ge=0.0, le=1.0, title="Score")
-    category_scores: Dict[str, float] = Field(
-        default_factory=dict,
-        title="Category Scores",
-        description="Per-category breakdown of the score; passed through to /result.",
+    run_id: constr(strip_whitespace=True, min_length=8, max_length=64, pattern=ALPHANUM_REGEX) = Field(  # type: ignore
+        ...,
+        title="Run ID",
+        description="Run identifier from the /_web URL.",
     )
-    feedback: Optional[str] = Field(
-        default=None,
-        max_length=512,
-        title="Feedback",
-        description="Optional human-readable feedback from the scorer.",
+    results: List[DetectionResultPM] = Field(
+        ...,
+        min_length=1,
+        title="Results",
+        description="One detection result per configured agent.",
     )
+
+    model_config = {
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "session_id": "abcdef1234567890",
+                    "run_id": "1234567890abcdef",
+                    "results": [
+                        {"agent_name": "claude-code", "detected": False, "raw": False}
+                    ],
+                }
+            ]
+        }
+    }
+
+    @model_validator(mode="after")
+    def _check_results(self) -> "PayloadRequest":
+        names = [item.agent_name for item in self.results]
+        expected = {agent.name for agent in config.challenge.agents}
+        if len(names) != len(set(names)):
+            raise ValueError("results must not contain duplicate agent names")
+        if set(names) != expected:
+            missing = sorted(expected - set(names))
+            extra = sorted(set(names) - expected)
+            raise ValueError(
+                f"results must contain exactly the configured agents (missing={missing}, unknown={extra})"
+            )
+        return self
+
 
 __all__ = [
     "CommitFilePM",
     "MinerOutput",
+    "DetectionResultPM",
     "PayloadRequest",
     "ScoreResponse",
 ]

@@ -72,9 +72,9 @@ def get_web(
 
 
 @router.post(
-    "/payload",
-    summary="Scorer callback",
-    description="Scorer posts the computed score keyed by session_id; unblocks the matching /score call.",
+    "/_payload",
+    summary="Detection results",
+    description="The detections page posts per-agent results for a session_id and run_id.",
     response_class=JSONResponse,
     responses={401: {}, 404: {}, 422: {}},
     dependencies=[Depends(auth_api_key)],
