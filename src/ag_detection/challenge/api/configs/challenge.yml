@@ -3,7 +3,7 @@ challenge:
   session_timeout_score: 0.0
   agent_base: "http://agent-service:8000/api/v1"
   agent_key: "your-agent-service-key"
-  startup_url: "http://web-page:3000"
+  web_base: "http://challenge-api:10001"
   wait_sec: 60
   next_sec: 5.0
   request_sec: 10

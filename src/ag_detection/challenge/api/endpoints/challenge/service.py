@@ -3,16 +3,22 @@
 import threading
 import time
 import uuid
-from typing import Any, Dict, List, Union
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Union
 
+from fastapi import Request
+from fastapi.templating import Jinja2Templates
 from pydantic import validate_call
 
 from api.config import config
+from api.core.constants import ErrorCodeEnum
+from api.core.exceptions import BaseHTTPException
 from api.endpoints.challenge.schemas import MinerOutput
 from api.endpoints.challenge import utils as challenge_utils
 from api.logger import logger
 
 _POLL_INTERVAL_SEC = 0.5
+_TEMPLATES = Jinja2Templates(directory=str(Path(__file__).resolve().parents[2] / "template"))
 
 # Shuffled agent run orders built by the latest score call.
 _agent_orders: List[Dict[str, Any]] = []
@@ -67,6 +73,28 @@ def record_web_arrival(session_id: str, run_id: str) -> bool:
         return True
 
 
+def render_web_page(
+    request: Request, session_id: Optional[str], run_id: Optional[str]
+):
+    if session_id or run_id:
+        if not (session_id and run_id and record_web_arrival(session_id, run_id)):
+            logger.error(f"Unknown session_id/run_id on /_web: {session_id}/{run_id}")
+            raise BaseHTTPException(
+                error_enum=ErrorCodeEnum.NOT_FOUND,
+                message="Unknown session_id or run_id.",
+            )
+        logger.success(f"Agent session {session_id} arrived")
+
+    return _TEMPLATES.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={
+            "agd_result_endpoint": "/_payload",
+            "agd_agent_names": [agent.name for agent in config.challenge.agents],
+        },
+    )
+
+
 def _has_arrived(order: Dict[str, Any]) -> bool:
     with _web_lock:
         return _web_arrivals.get(order["session_id"]) == order["run_id"]
@@ -99,15 +127,12 @@ def score(miner_output: MinerOutput) -> float:
                 f"[{session_id}] {order['agent_name']} timed out after {cfg.wait_sec}s"
             )
 
-    arrived = sum(1 for o in _agent_orders if o["status"] == "arrived")
-    timed_out = sum(1 for o in _agent_orders if o["status"] == "timed_out")
     _set_latest_result(
         session_id=session_id,
         score=0.0,
-        feedback=f"agents arrived={arrived} timed_out={timed_out}",
         phase="dispatched",
     )
     return 0.0
 
 
-__all__ = ["score", "get_result", "record_web_arrival"]
+__all__ = ["score", "get_result", "record_web_arrival", "render_web_page"]

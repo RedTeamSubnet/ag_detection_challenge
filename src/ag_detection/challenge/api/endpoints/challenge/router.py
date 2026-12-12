@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 
+from typing import Optional
+
 from fastapi import APIRouter, Request, HTTPException, Depends, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from api.core.dependencies.auth import auth_api_key
-from api.core.responses import BaseResponse
 from api.endpoints.challenge import service
 from api.endpoints.challenge.schemas import (
     MinerOutput,
@@ -57,22 +58,17 @@ def get_result(request: Request):
 
 @router.get(
     "/_web",
-    summary="Agent session arrival",
-    description="An agent reports its session_id and run_id here; the matching score loop step is unblocked.",
-    response_class=JSONResponse,
+    summary="Detections page",
+    description="Renders the detections page. With session_id and run_id, records the agent arrival.",
+    response_class=HTMLResponse,
     responses={404: {}},
 )
 def get_web(
     request: Request,
-    session_id: str = Query(..., min_length=1, max_length=64),
-    run_id: str = Query(..., min_length=1, max_length=64),
+    session_id: Optional[str] = Query(None, min_length=1, max_length=64),
+    run_id: Optional[str] = Query(None, min_length=1, max_length=64),
 ):
-    _request_id = request.state.request_id
-    if not service.record_web_arrival(session_id=session_id, run_id=run_id):
-        logger.error(f"[{_request_id}] - Unknown session_id/run_id from /_web")
-        raise HTTPException(status_code=404, detail="Unknown session_id or run_id.")
-    logger.success(f"[{_request_id}] - Agent session {session_id} arrived")
-    return BaseResponse(request=request, message="Session received.")
+    return service.render_web_page(request=request, session_id=session_id, run_id=run_id)
 
 
 @router.post(

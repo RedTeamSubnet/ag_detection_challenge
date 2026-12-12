@@ -49,7 +49,9 @@ def send_agent_request(order: Dict[str, Any]) -> None:
     Response is ignored; the agent reports back via /_web.
     """
     agent = next(a for a in config.challenge.agents if a.name == order["agent_name"])
-    body = _render_body(agent.body, str(config.challenge.startup_url))
+    web_base = str(config.challenge.web_base).rstrip("/")
+    startup_url = f"{web_base}/_web?session_id={order['session_id']}&run_id={order['run_id']}"
+    body = _render_body(agent.body, startup_url)
     try:
         response = requests.post(
             order["agent_url"],

@@ -30,7 +30,7 @@ class ChallengeConfig(FrozenBaseConfig):
     api_key: SecretStr = Field(..., min_length=8, max_length=128)
     agent_base: str = Field(default="http://agent-service:8000/api/v1", min_length=1)
     agent_key: SecretStr = Field(..., min_length=9, max_length=128)
-    startup_url: str = Field(default="http://web-page:3000", min_length=1)
+    web_base: str = Field(default="http://challenge-api:10001", min_length=1)
     wait_sec: int = Field(default=60, ge=1)
     next_sec: float = Field(default=5.0, ge=0.0)
     request_sec: int = Field(default=10, ge=1)

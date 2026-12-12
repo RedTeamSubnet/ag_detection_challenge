@@ -2,3 +2,7 @@
 	path = src/modules/rest-agent-automation
 	url = https://github.com/RedTeamSubnet/rest-agent-automation.git
 	update = none
+[submodule "src/modules/web-page"]
+	path = src/modules/web-page
+	url = https://github.com/RedTeamSubnet/web-rt-hb-login-page.git
+	update = none
