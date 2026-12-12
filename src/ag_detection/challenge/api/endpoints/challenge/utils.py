@@ -18,7 +18,7 @@ def build_agent_orders() -> List[Dict[str, Any]]:
     agents = list(config.challenge.agents)
     # SystemRandom draws from OS entropy, so the order is not predictable.
     random.SystemRandom().shuffle(agents)
-    base_url = str(config.challenge.agent_service_endpoint).rstrip("/")
+    base_url = str(config.challenge.agent_base).rstrip("/")
 
     return [
         {
@@ -33,17 +33,30 @@ def build_agent_orders() -> List[Dict[str, Any]]:
     ]
 
 
+def _render_body(value: Any, startup_url: str) -> Any:
+    if isinstance(value, str):
+        return value.replace("{startup_url}", startup_url)
+    if isinstance(value, dict):
+        return {k: _render_body(v, startup_url) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_render_body(v, startup_url) for v in value]
+    return value
+
+
 def send_agent_request(order: Dict[str, Any]) -> None:
     """POST to the agent with session_id and run_id as query params.
 
-    Response is ignored: the agent reports back by calling /_web.
-    Errors are logged, not raised, so the sequential loop continues.
+    Response is ignored; the agent reports back via /_web.
     """
+    agent = next(a for a in config.challenge.agents if a.name == order["agent_name"])
+    body = _render_body(agent.body, str(config.challenge.startup_url))
     try:
         response = requests.post(
             order["agent_url"],
             params={"session_id": order["session_id"], "run_id": order["run_id"]},
-            timeout=config.challenge.agent_request_timeout,
+            json=body or None,
+            headers={"X-API-Key": config.challenge.agent_key.get_secret_value()},
+            timeout=config.challenge.request_sec,
         )
         logger.info(
             f"Agent {order['agent_name']} responded with status {response.status_code}"

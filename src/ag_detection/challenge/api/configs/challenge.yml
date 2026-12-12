@@ -1,48 +1,55 @@
 challenge:
   bot_timeout: 120
   session_timeout_score: 0.0
-  # Base URL (incl. /api/v1 prefix) of the rest-agent-automation service.
-  agent_service_endpoint: "http://agent-service:8000/api/v1"
-  # X: seconds to wait for the agent to reach /_web before timing out.
-  agent_wait_timeout: 60
-  # Y: seconds to pause after arrival before the next agent.
-  agent_next_delay: 5.0
-  # Timeout for the outgoing agent request.
-  agent_request_timeout: 10
-  # Agent endpoints, called one by one in this order.
-  # The challenge endpoint (/browsers/once) is intentionally excluded.
+  agent_base: "http://agent-service:8000/api/v1"
+  agent_key: "your-agent-service-key"
+  startup_url: "http://web-page:3000"
+  wait_sec: 60
+  next_sec: 5.0
+  request_sec: 10
   agents:
-    # Agent CLI
     - name: "claude-code"
       path: "/agent-cli/claude-code/run"
+      body: { startup_url: "{startup_url}", timeout_sec: 300 }
     - name: "codex"
       path: "/agent-cli/codex/run"
+      body: { startup_url: "{startup_url}", timeout_sec: 300 }
     - name: "muse"
       path: "/agent-cli/muse/run"
+      body: { startup_url: "{startup_url}", timeout_sec: 300 }
     - name: "cursor"
       path: "/agent-cli/cursor/run"
-    # Agent Browser
+      body: { startup_url: "{startup_url}", timeout_sec: 300 }
     - name: "comet"
       path: "/agent-browser/comet/once"
+      body: { startup_url: "{startup_url}", timed_close_sec: 10 }
     - name: "hark"
       path: "/agent-browser/hark/open"
+      body: { startup_url: "{startup_url}", timed_close_sec: 10 }
     - name: "aside-prompt"
       path: "/agent-browser/aside/prompt"
+      body: { startup_url: "{startup_url}", timeout_sec: 300 }
     - name: "aside-open"
       path: "/agent-browser/aside/open"
+      body: { startup_url: "{startup_url}", timed_close_sec: 10 }
     - name: "aibo"
       path: "/agent-browser/aibo/visit"
-    # Agent API
+      body: { startup_url: "{startup_url}" }
     - name: "chatgpt"
       path: "/agent-api/chatgpt/run"
+      body: { startup_url: "{startup_url}" }
     - name: "grok"
       path: "/agent-api/grok/run"
+      body: { startup_url: "{startup_url}" }
     - name: "manus"
       path: "/agent-api/manus/run"
+      body: { startup_url: "{startup_url}" }
     - name: "gemini-deep-research"
       path: "/agent-api/gemini-deep-research/run"
+      body: { startup_url: "{startup_url}" }
     - name: "browserbase"
       path: "/agent-api/browserbase/session"
+      body: {}
 
 bot_runner:
   endpoint: "http://bot-runner:8000"

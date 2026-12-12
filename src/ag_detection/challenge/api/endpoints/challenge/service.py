@@ -85,23 +85,26 @@ def score(miner_output: MinerOutput) -> float:
         order["status"] = "sent"
         challenge_utils.send_agent_request(order)
 
-        deadline = time.monotonic() + cfg.agent_wait_timeout
+        deadline = time.monotonic() + cfg.wait_sec
         while not _has_arrived(order) and time.monotonic() < deadline:
             time.sleep(_POLL_INTERVAL_SEC)
 
         if _has_arrived(order):
             order["status"] = "arrived"
             logger.info(f"[{session_id}] {order['agent_name']} arrived at /_web")
-            time.sleep(cfg.agent_next_delay)
+            time.sleep(cfg.next_sec)
         else:
             order["status"] = "timed_out"
             logger.warning(
-                f"[{session_id}] {order['agent_name']} timed out after {cfg.agent_wait_timeout}s"
+                f"[{session_id}] {order['agent_name']} timed out after {cfg.wait_sec}s"
             )
 
+    arrived = sum(1 for o in _agent_orders if o["status"] == "arrived")
+    timed_out = sum(1 for o in _agent_orders if o["status"] == "timed_out")
     _set_latest_result(
         session_id=session_id,
         score=0.0,
+        feedback=f"agents arrived={arrived} timed_out={timed_out}",
         phase="dispatched",
     )
     return 0.0
