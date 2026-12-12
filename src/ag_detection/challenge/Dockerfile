@@ -140,7 +140,6 @@ FROM base AS app
 
 WORKDIR "${AGD_CHALLENGE_API_DIR}"
 COPY --chown=${UID}:${GID} ./api ${AGD_CHALLENGE_API_DIR}/api
-COPY --chown=${UID}:${GID} ./commit ${AGD_CHALLENGE_API_DIR}/commit
 COPY --chown=${UID}:${GID} --chmod=770 ./scripts/*.sh /usr/local/bin/
 
 # VOLUME ["${AGD_CHALLENGE_API_DATA_DIR}"]
