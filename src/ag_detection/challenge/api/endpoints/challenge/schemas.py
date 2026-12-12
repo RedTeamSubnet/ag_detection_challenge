@@ -8,6 +8,9 @@ from pydantic import BaseModel, Field, constr, field_validator
 
 from api.core.constants import ALPHANUM_REGEX
 
+ALLOWED_FILE_NAMES = frozenset({"bot.py", "Dockerfile"})
+MAX_FILE_LINES = 500
+
 
 _COMMIT_DIR = Path(
     os.getenv(
@@ -46,7 +49,7 @@ class CommitFilePM(BaseModel):
     @field_validator("file_name")
     @classmethod
     def _check_file_name(cls, val: str) -> str:
-        if val not in {"bot.py", "Dockerfile"}:
+        if val not in ALLOWED_FILE_NAMES:
             raise ValueError("Only bot.py and Dockerfile are allowed")
         return val
 
@@ -79,13 +82,12 @@ class MinerOutput(BaseModel):
     @classmethod
     def _check_commit_files(cls, val: list[CommitFilePM]) -> list[CommitFilePM]:
         names = [item.file_name for item in val]
-        if set(names) != {"bot.py", "Dockerfile"}:
-            raise ValueError("commit_files must contain bot.py and Dockerfile")
+        if set(names) != ALLOWED_FILE_NAMES or len(names) != len(ALLOWED_FILE_NAMES):
+            raise ValueError("commit_files must contain bot.py and Dockerfile once each")
         for item in val:
-            max_lines = 2000 if item.file_name == "bot.py" else 500
-            if len(item.content.splitlines()) > max_lines:
+            if len(item.content.splitlines()) > MAX_FILE_LINES:
                 raise ValueError(
-                    f"{item.file_name} content is too long, max {max_lines} lines are allowed"
+                    f"{item.file_name} content is too long, max {MAX_FILE_LINES} lines are allowed"
                 )
         return val
 
