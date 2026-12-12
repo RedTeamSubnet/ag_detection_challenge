@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request, HTTPException, Depends, Query
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from api.core.dependencies.auth import auth_api_key
+from api.core.responses import BaseResponse
 from api.endpoints.challenge import service
 from api.endpoints.challenge.schemas import (
     MinerOutput,
@@ -84,7 +85,8 @@ def post_payload(request: Request, payload: PayloadRequest):
     logger.info(
         f"[{_request_id}] - Recording payload for session {payload.session_id}..."
     )
-    raise HTTPException(status_code=501, detail="Payload handling is not implemented.")
+    service.record_payload(payload=payload)
+    return BaseResponse(request=request, message="Payload recorded.")
 
 
 __all__ = ["router"]

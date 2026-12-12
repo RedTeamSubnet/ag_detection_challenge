@@ -34,6 +34,7 @@ class ChallengeConfig(FrozenBaseConfig):
     wait_sec: int = Field(default=60, ge=1)
     next_sec: float = Field(default=5.0, ge=0.0)
     request_sec: int = Field(default=10, ge=1)
+    max_missed: int = Field(default=3, ge=0)
     agents: List[AgentEndpointConfig] = Field(default_factory=list)
 
     model_config = SettingsConfigDict(env_prefix=f"{ENV_PREFIX}CHALLENGE_")
