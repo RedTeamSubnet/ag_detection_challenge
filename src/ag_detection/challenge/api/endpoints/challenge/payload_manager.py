@@ -21,7 +21,6 @@ class PayloadManager:
             "run_id": None,
             "phase": "not_started",
             "score": None,
-            "feedback": "",
             "summary": {},
             "sessions": [],
         }
@@ -64,7 +63,6 @@ class PayloadManager:
                 "run_id": run_id,
                 "phase": "running",
                 "score": None,
-                "feedback": "",
                 "summary": {},
                 "sessions": self._generate_sessions(run_id),
             }
@@ -128,19 +126,15 @@ class PayloadManager:
 
             if missed > max_missed:
                 score = 0.0
-                feedback = f"missed {missed} sessions, only {max_missed} allowed"
             elif denominator <= 0:
                 score = 0.0
-                feedback = "no sessions to score"
             else:
                 score = round(found / denominator, 4)
-                feedback = f"found={found} failed={failed} missed={missed}"
 
             self._run.update(
                 {
                     "score": score,
                     "phase": "completed",
-                    "feedback": feedback,
                     "summary": {
                         "total": total,
                         "found": found,
@@ -152,13 +146,19 @@ class PayloadManager:
             )
             return score
 
-    def fail_run(self, message: str) -> None:
+    def fail_run(self) -> None:
         with _lock:
-            self._run.update({"score": 0.0, "phase": "error", "feedback": message})
+            self._run.update({"score": 0.0, "phase": "error"})
 
     def get_result(self) -> Dict[str, Any]:
         with _lock:
-            return copy.deepcopy(self._run)
+            result = copy.deepcopy(self._run)
+            result["reported_agent_names"] = [
+                session["agent_name"]
+                for session in self._run["sessions"]
+                if session["status"] == "reported"
+            ]
+            return result
 
 
 payload_manager = PayloadManager()

@@ -17,7 +17,6 @@ from api.endpoints.challenge.payload_manager import payload_manager
 from api.endpoints.challenge.schemas import DETECTIONS_DIR, MinerOutput, PayloadRequest
 from api.logger import logger
 
-_POLL_INTERVAL_SEC = 0.5
 _TEMPLATES = Jinja2Templates(directory=str(Path(__file__).resolve().parents[2] / "template"))
 
 
@@ -72,24 +71,30 @@ def score(miner_output: MinerOutput) -> float:
 
     try:
         _write_detection_files(miner_output.get_detection_files())
-        for session in payload_manager.sessions():
+        sessions = payload_manager.sessions()
+        for session in sessions:
             session_id = session["session_id"]
             payload_manager.set_status(session_id, "sent")
             challenge_utils.send_agent_request(session)
 
-            deadline = time.monotonic() + cfg.wait_sec
-            while not payload_manager.is_arrived(session_id) and time.monotonic() < deadline:
-                time.sleep(_POLL_INTERVAL_SEC)
-
+            challenge_utils.wait_for_arrivals([session_id], cfg.wait_sec)
             if payload_manager.is_arrived(session_id):
                 logger.info(f"[{run_id}] {session['agent_name']} arrived at /_web")
                 time.sleep(cfg.next_sec)
             else:
-                payload_manager.set_status(session_id, "timed_out")
-                logger.warning(f"[{run_id}] {session['agent_name']} timed out after {cfg.wait_sec}s")
+                logger.info(f"[{run_id}] {session['agent_name']} not arrived after {cfg.wait_sec}s, next")
+
+        # Stragglers get one final request_sec window; only they are marked timed out.
+        pending = [s for s in sessions if not payload_manager.is_arrived(s["session_id"])]
+        if pending:
+            challenge_utils.wait_for_arrivals([s["session_id"] for s in pending], cfg.request_sec)
+        for session in pending:
+            if not payload_manager.is_arrived(session["session_id"]):
+                payload_manager.set_status(session["session_id"], "timed_out")
+                logger.warning(f"[{run_id}] {session['agent_name']} timed out after {cfg.request_sec}s")
     except Exception as err:
         logger.error(f"[{run_id}] score run failed: {err}")
-        payload_manager.fail_run(str(err))
+        payload_manager.fail_run()
         raise
 
     return payload_manager.get_score()

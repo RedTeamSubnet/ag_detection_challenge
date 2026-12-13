@@ -48,7 +48,7 @@ def post_score(request: Request, miner_output: MinerOutput) -> float:
 @router.get(
     "/result",
     summary="Latest scoring result",
-    description="Returns the latest global score feedback result.",
+    description="Returns the latest global scoring result.",
     response_class=JSONResponse,
 )
 def get_result(request: Request):

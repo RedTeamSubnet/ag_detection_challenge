@@ -1,11 +1,15 @@
 # -*- coding: utf-8 -*-
 
-from typing import Any, Dict
+import time
+from typing import Any, Dict, List
 
 import requests
 
 from api.config import config
+from api.endpoints.challenge.payload_manager import payload_manager
 from api.logger import logger
+
+_POLL_INTERVAL_SEC = 0.5
 
 
 def _render_body(value: Any, startup_url: str) -> Any:
@@ -16,6 +20,15 @@ def _render_body(value: Any, startup_url: str) -> Any:
     if isinstance(value, list):
         return [_render_body(v, startup_url) for v in value]
     return value
+
+
+def wait_for_arrivals(session_ids: List[str], timeout_sec: float) -> None:
+    """Return as soon as all sessions arrived, or after timeout_sec."""
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
+        if all(payload_manager.is_arrived(sid) for sid in session_ids):
+            return
+        time.sleep(_POLL_INTERVAL_SEC)
 
 
 def send_agent_request(order: Dict[str, Any]) -> None:
@@ -38,4 +51,4 @@ def send_agent_request(order: Dict[str, Any]) -> None:
         logger.error(f"Agent {order['agent_name']} request failed: {err}")
 
 
-__all__ = ["send_agent_request"]
+__all__ = ["send_agent_request", "wait_for_arrivals"]
