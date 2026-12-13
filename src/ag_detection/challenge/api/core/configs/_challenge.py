@@ -25,8 +25,6 @@ class AgentEndpointConfig(BaseModel):
 
 
 class ChallengeConfig(FrozenBaseConfig):
-    bot_timeout: int = Field(default=120, ge=1)
-    session_timeout_score: float = Field(default=0.0, ge=0.0, le=1.0)
     api_key: SecretStr = Field(..., min_length=8, max_length=128)
     agent_base: str = Field(default="http://agent-service:8000/api/v1", min_length=1)
     agent_key: SecretStr = Field(..., min_length=9, max_length=128)

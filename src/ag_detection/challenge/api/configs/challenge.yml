@@ -1,43 +1,38 @@
 challenge:
-  bot_timeout: 120
-  session_timeout_score: 0.0
   agent_base: "http://agent-service:8000/api/v1"
   agent_key: "your-agent-service-key"
   web_base: "http://challenge-api:10001"
-  wait_sec: 60
+  wait_sec: 10
   next_sec: 5.0
-  request_sec: 10
+  request_sec: 60
   max_missed: 3
   agents:
     - name: "claude-code"
       path: "/agent-cli/claude-code/run"
-      body: { startup_url: "{startup_url}", timeout_sec: 300 }
+      body: { startup_url: "{startup_url}", timeout_sec: 30 }
     - name: "codex"
-      path: "/agent-cli/codex/run"
-      body: { startup_url: "{startup_url}", timeout_sec: 300 }
+      path: "/agent-browser/codex/visit"
+      body: { startup_url: "{startup_url}", timed_close_sec: 30 }
     - name: "muse"
       path: "/agent-cli/muse/run"
-      body: { startup_url: "{startup_url}", timeout_sec: 300 }
+      body: { startup_url: "{startup_url}", timeout_sec: 30 }
     - name: "cursor"
       path: "/agent-cli/cursor/run"
-      body: { startup_url: "{startup_url}", timeout_sec: 300 }
+      body: { startup_url: "{startup_url}", timeout_sec: 30 }
     - name: "comet"
       path: "/agent-browser/comet/once"
-      body: { startup_url: "{startup_url}", timed_close_sec: 10 }
+      body: { startup_url: "{startup_url}", timed_close_sec: 30 }
     - name: "hark"
       path: "/agent-browser/hark/open"
-      body: { startup_url: "{startup_url}", timed_close_sec: 10 }
+      body: { startup_url: "{startup_url}", timed_close_sec: 30 }
     - name: "aside-prompt"
       path: "/agent-browser/aside/prompt"
-      body: { startup_url: "{startup_url}", timeout_sec: 300 }
+      body: { startup_url: "{startup_url}", timeout_sec: 30 }
     - name: "aside-open"
       path: "/agent-browser/aside/open"
-      body: { startup_url: "{startup_url}", timed_close_sec: 10 }
+      body: { startup_url: "{startup_url}", timed_close_sec: 30 }
     - name: "aibo"
       path: "/agent-browser/aibo/visit"
-      body: { startup_url: "{startup_url}" }
-    - name: "chatgpt"
-      path: "/agent-api/chatgpt/run"
       body: { startup_url: "{startup_url}" }
     - name: "grok"
       path: "/agent-api/grok/run"
@@ -46,8 +41,12 @@ challenge:
       path: "/agent-api/manus/run"
       body: { startup_url: "{startup_url}" }
     - name: "gemini-deep-research"
-      path: "/agent-api/gemini-deep-research/run"
+      path: "/agent-browser/gemini/visit"
       body: { startup_url: "{startup_url}" }
     - name: "browserbase"
-      path: "/agent-api/browserbase/session"
-      body: {}
+      path: "/agent-api/browserbase/visit"
+      body: { startup_url: "{startup_url}", timed_close_sec: 30 }
+  human:
+    name: "human"
+    path: "/browsers/once"
+    body: { startup_url: "{startup_url}", timed_close_sec: 30, wait_close: false }
