@@ -36,6 +36,13 @@ class ChallengeConfig(FrozenBaseConfig):
     request_sec: int = Field(default=10, ge=1)
     max_missed: int = Field(default=3, ge=0)
     agents: List[AgentEndpointConfig] = Field(default_factory=list)
+    human: AgentEndpointConfig = Field(
+        default_factory=lambda: AgentEndpointConfig(
+            name="human",
+            path="/browsers/once",
+            body={"startup_url": "{startup_url}", "timed_close_sec": 30, "wait_close": False},
+        ),
+    )
 
     model_config = SettingsConfigDict(env_prefix=f"{ENV_PREFIX}CHALLENGE_")
 

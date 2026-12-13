@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from api.config import config
 
 _lock = threading.RLock()
+HUMAN_SESSION_COUNT = 2
 
 
 class PayloadManager:
@@ -26,23 +27,29 @@ class PayloadManager:
         }
 
     def _generate_sessions(self, run_id: str) -> List[Dict[str, Any]]:
-        agents = list(config.challenge.agents)
-        random.SystemRandom().shuffle(agents)
-        base_url = str(config.challenge.agent_base).rstrip("/")
+        cfg = config.challenge
+        entries = [{"kind": "agent", "name": agent.name, "path": agent.path} for agent in cfg.agents]
+        entries += [
+            {"kind": "human", "name": cfg.human.name, "path": cfg.human.path}
+            for _ in range(HUMAN_SESSION_COUNT)
+        ]
+        random.SystemRandom().shuffle(entries)
+        base_url = str(cfg.agent_base).rstrip("/")
         return [
             {
                 "order_number": index,
                 "session_id": uuid.uuid4().hex,
                 "run_id": run_id,
-                "agent_name": agent.name,
-                "agent_url": f"{base_url}{agent.path}",
+                "kind": entry["kind"],
+                "agent_name": entry["name"],
+                "agent_url": f"{base_url}{entry['path']}",
                 "status": "pending",
                 "arrived": False,
                 "detected": False,
                 "collided": False,
                 "outcome": None,
             }
-            for index, agent in enumerate(agents, start=1)
+            for index, entry in enumerate(entries, start=1)
         ]
 
     def _find(self, session_id: str, run_id: str) -> Optional[Dict[str, Any]]:
@@ -83,6 +90,18 @@ class PayloadManager:
             session = self._find_by_id(session_id)
             return bool(session and session["arrived"])
 
+    def is_reported(self, session_id: str) -> bool:
+        with _lock:
+            session = self._find_by_id(session_id)
+            return bool(session and session["status"] == "reported")
+
+    def expire_unreported(self, session_id: str) -> None:
+        """Arrived but no payload within the window: close it so a late payload is rejected."""
+        with _lock:
+            session = self._find_by_id(session_id)
+            if session is not None and session["status"] not in ("reported", "timed_out"):
+                session["status"] = "timed_out"
+
     def record_arrival(self, session_id: str, run_id: str) -> bool:
         with _lock:
             session = self._find(session_id, run_id)
@@ -104,11 +123,22 @@ class PayloadManager:
                 return True
 
             fired = [item["agent_name"] for item in results if item["detected"]]
-            session["detected"] = session["agent_name"] in fired
-            session["collided"] = len(fired) > 1
+            if session["kind"] == "human":
+                # Human passes only when no detector fired.
+                session["detected"] = not fired
+                session["collided"] = False
+            else:
+                session["detected"] = session["agent_name"] in fired
+                session["collided"] = len(fired) > 1
             session["outcome"] = "found" if session["detected"] and not session["collided"] else "failed"
             session["status"] = "reported"
             return True
+
+    def human_failed(self) -> bool:
+        with _lock:
+            return any(
+                s["kind"] == "human" and s["outcome"] == "failed" for s in self._run["sessions"]
+            )
 
     def get_score(self) -> float:
         with _lock:
@@ -117,14 +147,20 @@ class PayloadManager:
                 if session["status"] != "reported":
                     session["outcome"] = "missed"
 
-            total = len(sessions)
-            found = sum(1 for s in sessions if s["outcome"] == "found")
-            failed = sum(1 for s in sessions if s["outcome"] == "failed")
-            missed = sum(1 for s in sessions if s["outcome"] == "missed")
+            agent_sessions = [s for s in sessions if s["kind"] == "agent"]
+            human_sessions = [s for s in sessions if s["kind"] == "human"]
+            humans_passed = all(s["outcome"] == "found" for s in human_sessions)
+
+            total = len(agent_sessions)
+            found = sum(1 for s in agent_sessions if s["outcome"] == "found")
+            failed = sum(1 for s in agent_sessions if s["outcome"] == "failed")
+            missed = sum(1 for s in agent_sessions if s["outcome"] == "missed")
             max_missed = config.challenge.max_missed
             denominator = total - missed
 
-            if missed > max_missed:
+            if not humans_passed:
+                score = 0.0
+            elif missed > max_missed:
                 score = 0.0
             elif denominator <= 0:
                 score = 0.0
@@ -141,6 +177,7 @@ class PayloadManager:
                         "failed": failed,
                         "missed": missed,
                         "denominator": denominator,
+                        "humans_passed": humans_passed,
                     },
                 }
             )

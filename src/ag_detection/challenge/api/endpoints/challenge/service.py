@@ -73,6 +73,9 @@ def score(miner_output: MinerOutput) -> float:
         _write_detection_files(miner_output.get_detection_files())
         sessions = payload_manager.sessions()
         for session in sessions:
+            if payload_manager.human_failed():
+                logger.warning(f"[{run_id}] human session failed, stopping run early")
+                break
             session_id = session["session_id"]
             payload_manager.set_status(session_id, "sent")
             challenge_utils.send_agent_request(session)
@@ -80,18 +83,34 @@ def score(miner_output: MinerOutput) -> float:
             challenge_utils.wait_for_arrivals([session_id], cfg.wait_sec)
             if payload_manager.is_arrived(session_id):
                 logger.info(f"[{run_id}] {session['agent_name']} arrived at /_web")
+                # Score counts reports, not arrivals: wait for the payload too.
+                challenge_utils.wait_for_reports([session_id], cfg.request_sec)
+                if not payload_manager.is_reported(session_id):
+                    payload_manager.expire_unreported(session_id)
+                    logger.warning(f"[{run_id}] {session['agent_name']} arrived but no payload after {cfg.request_sec}s")
                 time.sleep(cfg.next_sec)
             else:
                 logger.info(f"[{run_id}] {session['agent_name']} not arrived after {cfg.wait_sec}s, next")
 
-        # Stragglers get one final request_sec window; only they are marked timed out.
-        pending = [s for s in sessions if not payload_manager.is_arrived(s["session_id"])]
-        if pending:
-            challenge_utils.wait_for_arrivals([s["session_id"] for s in pending], cfg.request_sec)
-        for session in pending:
-            if not payload_manager.is_arrived(session["session_id"]):
-                payload_manager.set_status(session["session_id"], "timed_out")
-                logger.warning(f"[{run_id}] {session['agent_name']} timed out after {cfg.request_sec}s")
+        # Stragglers get one final request_sec window for arrival, then one for the payload.
+        # Skipped when a human already failed: score is 0 regardless.
+        if not payload_manager.human_failed():
+            pending = [s["session_id"] for s in sessions if not payload_manager.is_arrived(s["session_id"])]
+            if pending:
+                challenge_utils.wait_for_arrivals(pending, cfg.request_sec)
+            arrived_now = [sid for sid in pending if payload_manager.is_arrived(sid)]
+            if arrived_now:
+                challenge_utils.wait_for_reports(arrived_now, cfg.request_sec)
+            for session in sessions:
+                sid = session["session_id"]
+                if sid not in pending:
+                    continue
+                if not payload_manager.is_arrived(sid):
+                    payload_manager.set_status(sid, "timed_out")
+                    logger.warning(f"[{run_id}] {session['agent_name']} timed out after {cfg.request_sec}s")
+                elif not payload_manager.is_reported(sid):
+                    payload_manager.expire_unreported(sid)
+                    logger.warning(f"[{run_id}] {session['agent_name']} arrived but no payload after {cfg.request_sec}s")
     except Exception as err:
         logger.error(f"[{run_id}] score run failed: {err}")
         payload_manager.fail_run()

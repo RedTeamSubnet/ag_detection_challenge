@@ -22,20 +22,35 @@ def _render_body(value: Any, startup_url: str) -> Any:
     return value
 
 
-def wait_for_arrivals(session_ids: List[str], timeout_sec: float) -> None:
-    """Return as soon as all sessions arrived, or after timeout_sec."""
+def _wait_until(predicate, session_ids: List[str], timeout_sec: float) -> None:
     deadline = time.monotonic() + timeout_sec
     while time.monotonic() < deadline:
-        if all(payload_manager.is_arrived(sid) for sid in session_ids):
+        if all(predicate(sid) for sid in session_ids):
             return
         time.sleep(_POLL_INTERVAL_SEC)
 
 
+def wait_for_arrivals(session_ids: List[str], timeout_sec: float) -> None:
+    """Return as soon as all sessions arrived, or after timeout_sec."""
+    _wait_until(payload_manager.is_arrived, session_ids, timeout_sec)
+
+
+def wait_for_reports(session_ids: List[str], timeout_sec: float) -> None:
+    """Return as soon as all sessions posted their payload, or after timeout_sec."""
+    _wait_until(payload_manager.is_reported, session_ids, timeout_sec)
+
+
+def _endpoint_for(order: Dict[str, Any]):
+    if order["kind"] == "human":
+        return config.challenge.human
+    return next(a for a in config.challenge.agents if a.name == order["agent_name"])
+
+
 def send_agent_request(order: Dict[str, Any]) -> None:
-    agent = next(a for a in config.challenge.agents if a.name == order["agent_name"])
+    endpoint = _endpoint_for(order)
     web_base = str(config.challenge.web_base).rstrip("/")
     startup_url = f"{web_base}/_web?session_id={order['session_id']}&run_id={order['run_id']}"
-    body = _render_body(agent.body, startup_url)
+    body = _render_body(endpoint.body, startup_url)
     try:
         response = requests.post(
             order["agent_url"],
