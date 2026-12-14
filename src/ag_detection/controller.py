@@ -7,7 +7,7 @@ from redteam_core.validator.models import MinerChallengeCommit
 import requests
 
 
-class BVController(Controller):
+class AGDController(Controller):
 
     def __init__(
         self,
@@ -27,7 +27,7 @@ class BVController(Controller):
         )
         comparison_config = self.challenge_info.get("comparison_config", {})
         self.comparison_min_acceptable_score = comparison_config.get(
-            "min_acceptable_score", 0.6
+            "min_acceptable_score", 0.8
         )
 
     def _score_miner_with_new_inputs(self, miner_commit: MinerChallengeCommit) -> None:
@@ -38,7 +38,7 @@ class BVController(Controller):
             or _higest_comparison_score == 0.0
         ):
             bt.logging.info(
-                f"[CONTROLLER - ABSController] Skipping scoring for miner {miner_commit.miner_hotkey} on task "
+                f"[CONTROLLER - AGDController] Skipping scoring for miner {miner_commit.miner_hotkey} on task "
                 f"due to high comparison score: {_higest_comparison_score}"
             )
             _scoring_log.score = 0.0
