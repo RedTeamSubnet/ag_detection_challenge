@@ -46,6 +46,7 @@ class PayloadManager:
                 "status": "pending",
                 "arrived": False,
                 "detected": False,
+                "detected_agents": [],
                 "collided": False,
                 "outcome": None,
             }
@@ -123,6 +124,7 @@ class PayloadManager:
                 return True
 
             fired = [item["agent_name"] for item in results if item["detected"]]
+            session["detected_agents"] = list(fired)
             if session["kind"] == "human":
                 # Human passes only when no detector fired.
                 session["detected"] = not fired
