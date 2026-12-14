@@ -1,94 +1,165 @@
 # Scoring feedback
 
-This page describes what a submission gets back from scoring. It does not describe how
-sessions are judged: checks, weights, thresholds and cap limits are internal and are never
-exposed.
+This page describes what a scoring run produces: the score, the `GET /result` payload, and the
+`POST /_payload` format the detection page sends. It is derived from the current implementation in
+`src/ag_detection/challenge/api/endpoints/challenge/` (`payload_manager.py`, `service.py`,
+`router.py`, `schemas.py`).
 
-## Feedback format
+## Run flow
 
-Every scored session produces one feedback string. It never contains numbers, thresholds,
-signal names or check names. It takes one of three forms:
+1. `POST /score` with the miner output (`commit_files`, one `<agent_name>.js` per configured agent).
+   The miner files are written to the detections directory.
+2. The service builds one session per configured agent plus `2` human sessions, shuffles them, and
+   visits them one at a time.
+3. Each session is opened at `/_web?session_id=...&run_id=...`. Visiting it records the arrival.
+4. The detection page runs the detectors and posts the results to `POST /_payload`. Posting it records the report.
+5. `POST /score` returns the final score (a float).
 
-| Form | Meaning |
-|------|---------|
-| `scored` | The session was scored and no area failed |
-| `scored; failed: <area>, <area>, ...` | The session was scored; the listed areas did not pass |
-| `hard_fail=<reason>` | The session was rejected outright with score `0.0`; no areas are listed |
+Timing (wait for arrival, wait for report, pause between sessions) is set in `challenge.yml`
+(`wait_sec`, `request_sec`, `next_sec`).
 
-The result also carries `category_scores`:
+## Session states
+
+Each session has a `status` and, once the run is scored, an `outcome`.
+
+| `status` | Meaning |
+|----------|---------|
+| `pending` | Not yet sent |
+| `sent` | Agent request sent, no arrival yet |
+| `arrived` | Session arrived at `/_web`, payload not yet received |
+| `reported` | Payload received and recorded |
+| `timed_out` | No arrival, or arrived with no payload within the window; late requests are rejected |
+
+| `outcome` | Meaning |
+|-----------|---------|
+| `found` | Agent session: its own detector fired, and no other detector fired. Human session: passed (no detector fired) |
+| `failed` | Agent session: its detector did not fire, or more than one detector fired. Human session: at least one detector fired, or a duplicate payload was received |
+| `missed` | Session never reported (set when the run is scored) |
+
+## Scoring rule
+
+Computed in `PayloadManager.get_score()`:
+
+- `total` = number of agent sessions (one per configured agent).
+- `missed` = agent sessions not reported.
+- `denominator` = `total - missed`.
+- `humans_passed` = both human sessions have `outcome = found`.
+
+Score:
+
+- `humans_passed` is false → `0.0`
+- `missed > max_missed` (`challenge.yml`) → `0.0`
+- `denominator <= 0` → `0.0`
+- otherwise → `round(found / denominator, 4)`
+
+Failed agent sessions count in the denominator but not in `found`. Missed sessions reduce the
+denominator, but only up to `max_missed`.
+
+If the run errors, the score is `0.0` and `phase` is `error`.
+
+## Payload (`POST /_payload`)
+
+The detection page posts one result per configured agent. The request must carry the `X-API-Key` header.
 
 ```json
-{ "mouse_movement": 0.0, "keyboard": 0.0 }
+{
+  "session_id": "abcdef1234567890",
+  "run_id": "1234567890abcdef",
+  "results": [
+    { "agent_name": "claude-code", "detected": false, "raw": false }
+  ]
+}
 ```
 
-Only the keys matter. A key is present when its area failed. The value is always `0.0`;
-it is a marker, not a sub-score. A session with no failed areas has an empty object.
+| Field | Rule |
+|-------|------|
+| `session_id` | 8–64 alphanumeric characters, from the `/_web` URL |
+| `run_id` | 8–64 alphanumeric characters, from the `/_web` URL |
+| `results` | Non-empty. Must contain exactly one entry per configured agent. No duplicates, no unknown names |
+| `results[].agent_name` | 1–64 characters |
+| `results[].detected` | Boolean. Whether this detector fired |
+| `results[].raw` | Optional. Raw detector return value |
 
-## Feedback areas
+For a human session, `detected` true for any entry means the human failed.
 
-Failed areas are always reported in this order:
+## Response codes
 
-| Area | Broadly covers |
-|------|----------------|
-| `session_integrity` | Payload and session binding, collector health |
-| `browser_environment` | Consistency of the browser environment |
-| `graphics` | Rendering and graphics stack |
-| `device_profile` | Plausibility of the device and hardware profile |
-| `browser_engine` | Engine behaviour matching the claimed browser |
-| `request_identity` | The request matching the identity the payload claims |
-| `task_interaction` | Real interaction with the task target |
-| `mouse_movement` | Pointer movement |
-| `keyboard` | Typing |
-| `input` | The input event sequence |
-| `task_timing` | Pacing of the task steps |
-| `interaction_pattern` | Behaviour across the whole session |
+| Endpoint | Status | Meaning |
+|----------|--------|---------|
+| `POST /_payload` | `200` | Payload recorded (`"Payload recorded."`) |
+| `POST /_payload` | `404` | Unknown `session_id`/`run_id`, or the session is `timed_out` |
+| `POST /_payload` | `422` | Invalid payload (results do not match the configured agents, bad ids, etc.) |
+| `POST /_payload` | `401` | Missing or invalid API key |
+| `GET /_web` | `404` | Unknown `session_id`/`run_id`, or the session is `timed_out` |
+| `POST /score` | `422` | Invalid miner output (file names, duplicates, too many lines) |
+| `POST /score` | `500` | Scoring failed internally |
 
-An area marked failed means something in that area did not look like a real user. The
-feedback does not say what, or by how much.
+## Duplicate payloads
 
-## Hard fails
+A second payload for an already `reported` session is accepted (`200`) but sets the session to
+`outcome = failed` with `collided = true`. A duplicate therefore overrides an earlier `found`.
 
-A hard fail is reserved for certain evidence. It forces the score to `0.0` regardless of
-anything else in the session, and the first match ends the evaluation. Only the reason
-code is returned:
+## `GET /result`
 
-| Code | Meaning |
-|------|---------|
-| `payload` | The payload or session binding is invalid, incomplete, duplicated or expired. The challenge API also uses this code for a wrong or incomplete task |
-| `integrity` | The data collector was tampered with |
-| `automation` | Definitive automation markers were found |
-| `realm_mismatch` | Browser contexts of the same page contradict each other |
-| `untrusted_input` | Task input was generated by a script, not by a user |
+Returns the latest run (unauthenticated):
 
-A hard-failed session reports no feedback areas.
+```json
+{
+  "run_id": "…",
+  "phase": "completed",
+  "score": 0.8333,
+  "summary": {
+    "total": 13,
+    "found": 10,
+    "failed": 2,
+    "missed": 1,
+    "denominator": 12,
+    "humans_passed": true
+  },
+  "sessions": [
+    {
+      "order_number": 1,
+      "session_id": "…",
+      "run_id": "…",
+      "kind": "agent",
+      "agent_name": "claude-code",
+      "agent_url": "…",
+      "status": "reported",
+      "arrived": true,
+      "detected": true,
+      "detected_agents": ["claude-code"],
+      "collided": false,
+      "outcome": "found"
+    }
+  ],
+  "reported_agent_names": ["claude-code"]
+}
+```
 
-## Caps
+| Field | Meaning |
+|-------|---------|
+| `phase` | `not_started`, `running`, `completed`, or `error` |
+| `score` | Final score (`null` while running) |
+| `summary` | Counts and `humans_passed`, set when the run is scored |
+| `sessions` | Per-session state (see tables above). `kind` is `agent` or `human` |
+| `reported_agent_names` | Agent names whose payload was received |
 
-A cap is a ceiling on the score:
+### Session fields
 
-- The score is first computed as a blend of all checks. Every cap that applies is then
-  collected, and the strictest one wins.
-- Caps fire on strong bot indicators or on a lack of human evidence. A good result
-  elsewhere cannot lift a capped score above its ceiling, and a capped session ends up
-  below the passing level.
-- Caps are never named in the feedback. A cap that fires only marks its area as failed:
-  a graphics-related cap, for example, shows up as `failed: graphics`.
+| Field | Meaning |
+|-------|---------|
+| `order_number` | Position in the shuffled run, starting at 1 |
+| `session_id`, `run_id` | Identifiers used in `/_web` and `/_payload` |
+| `kind`, `agent_name` | `agent` or `human`, and the configured name |
+| `agent_url` | Endpoint the agent request was sent to |
+| `status`, `arrived` | Session state (see Session states) |
+| `detected` | Agent: its own detector fired. Human: no detector fired (passed) |
+| `detected_agents` | Names of every detector that fired in the first payload. Empty until a payload is recorded |
+| `collided` | Agent: more than one detector fired. Human: always `false` in the first payload; `true` after a duplicate payload |
+| `outcome` | `found`, `failed`, `missed`, or `null` (see Session states) |
 
-### Cross-run cap
+`detected_agents` is set only by the first payload. A duplicate payload sets `collided` and
+`outcome` but does not change `detected_agents`.
 
-The runs of one submission are also compared with each other. If they show replayed or
-mechanically repeated behaviour, the whole submission is capped, whatever the individual
-sessions scored.
-
-## Other responses
-
-These are not scores. The session is refused or not reported:
-
-| Status | Meaning |
-|--------|---------|
-| `400` | Invalid session id |
-| `404` | The challenge does not know the session |
-| `409` | The session was already scored; only the first submission counts |
-| `413` | The payload is too large |
-| `422` | Invalid JSON or an invalid payload |
-| `503` | Scoring failed internally. Nothing is reported, so the challenge applies its timeout score. There is no fallback scorer |
+Before the run is scored, `outcome` is `null` for sessions still in progress.
+`summary` is empty until scoring completes.
