@@ -31,7 +31,7 @@ challenge:
     - name: "aside-open"
       path: "/agent-browser/aside/open"
       body: { startup_url: "{startup_url}", timed_close_sec: 30 }
-    - name: "aibo"
+    - name: "claude-duet"
       path: "/agent-browser/aibo/visit"
       body: { startup_url: "{startup_url}" }
     - name: "grok"
@@ -40,7 +40,7 @@ challenge:
     - name: "manus"
       path: "/agent-api/manus/run"
       body: { startup_url: "{startup_url}" }
-    - name: "gemini-deep-research"
+    - name: "gemini"
       path: "/agent-browser/gemini/visit"
       body: { startup_url: "{startup_url}" }
     - name: "browserbase"
