@@ -10,7 +10,7 @@ services:
       TERM: ${TERM:-xterm}
       TZ: ${TZ:-Asia/Seoul}
       AGD_CHALLENGE_API_PORT: ${AGD_CHALLENGE_API_PORT:-10001}
-      AGD_CHALLENGE_API_KEY: ${AGD_CHALLENGE_API_KEY:-dev-challenge-key-change-me}
+      AGD_CHALLENGE_API_KEY: ${AGD_CHALLENGE_API_KEY:?Set AGD_CHALLENGE_API_KEY in .env (openssl rand -hex 32)}
       TS_AUTHKEY: ${TS_AUTHKEY:-}
       TS_HOSTNAME: ${TS_HOSTNAME:-agd-challenge}
     env_file:
