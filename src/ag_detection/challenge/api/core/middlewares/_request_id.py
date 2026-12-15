@@ -8,8 +8,10 @@ from fastapi import Request, Response
 
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
-    """Get 'X-Request-ID' or 'X-Correlation-ID' from request header or generate a new one.
-    Then add it to `request.state.request_id` and response 'X-Request-ID' header.
+    """Assign a server-generated request id to each request.
+
+    Client-supplied X-Request-ID / X-Correlation-ID headers are ignored: they are
+    attacker-controlled and must not reach the logs or response headers.
 
     Inherits:
         BaseHTTPMiddleware: Base HTTP middleware from Starlette.
@@ -17,11 +19,6 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         _request_id: str = uuid4().hex
-        if "X-Request-ID" in request.headers:
-            _request_id: str = request.headers.get("X-Request-ID")
-        elif "X-Correlation-ID" in request.headers:
-            _request_id: str = request.headers.get("X-Correlation-ID")
-
         request.state.request_id = _request_id
         response: Response = await call_next(request)
         response.headers["X-Request-ID"] = _request_id
