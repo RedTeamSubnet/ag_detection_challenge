@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+import re
+
 from pydantic import validate_call
 from fastapi.concurrency import run_in_threadpool
 
@@ -16,6 +18,24 @@ from api.config import config
 
 logger_loader = LoggerLoader(config=config.logger, auto_config_file=False)
 logger: Logger = logger_loader.load()
+
+# Session and run ids (32 hex chars) and their query-string form must never reach any log sink.
+_ID_PATTERN = re.compile(r"[0-9a-f]{32}|((?:session_id|run_id)=)[^&\s\"']+")
+
+
+def _redact(value: str) -> str:
+    return _ID_PATTERN.sub(lambda m: (m.group(1) or "") + "[redacted]", value)
+
+
+def _redact_patch(record: dict) -> None:
+    record["message"] = _redact(record["message"])
+    _http_info = record["extra"].get("http_info")
+    if isinstance(_http_info, dict) and "url_path" in _http_info:
+        _http_info["url_path"] = _redact(str(_http_info["url_path"]))
+
+
+if hasattr(logger, "configure"):
+    logger.configure(patcher=_redact_patch)
 
 
 def _http_file_format(record: dict) -> str:
