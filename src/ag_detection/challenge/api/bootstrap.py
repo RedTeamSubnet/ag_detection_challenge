@@ -15,7 +15,6 @@ from api.config import config
 from api.lifespan import lifespan, pre_init
 from api.middleware import add_middlewares
 from api.router import add_routers
-from api.mount import add_mounts
 from api.exception import add_exception_handlers
 from api.core.responses import BaseResponse
 
@@ -39,7 +38,6 @@ def create_app() -> FastAPI:
 
     add_middlewares(app=app)
     add_routers(app=app)
-    add_mounts(app=app)
     add_exception_handlers(app=app)
 
     return app
