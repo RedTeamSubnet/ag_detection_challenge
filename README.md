@@ -1,20 +1,22 @@
 # Agent Detection Challenge
 
-Agent Detection Challenge is a RedTeam Subnet evaluation service for miner-supplied bot submissions. It builds a submitted miner image, runs it through the configured bot checks, and returns scoring feedback.
+Agent Detection Challenge is a RedTeam Subnet evaluation service. A miner submits detector files (one per configured agent). The service opens a detection page, has each configured agent and two human sessions visit it, collects the detector results, and returns a score.
 
 Canonical product docs: <https://docs.theredteam.io/latest/challenges/bot-virus-challenge>.
 
 ## Components
 
-The default Compose stack starts three services:
+The default Compose stack (`compose.yml`) starts one service:
 
 | Component | Role |
 | --- | --- |
-| `challenge-api` | Public challenge API: supplies tasks, accepts miner outputs, coordinates evaluation, and returns results. |
-| `bot-runner` | Bot Runner: builds and executes submitted miner containers for the challenge API. |
-| `bot-runner-dind` | Docker-in-Docker daemon used by the Bot Runner. |
+| `challenge-api` | Public challenge API: accepts miner `commit_files`, serves the detection page at `/_web`, collects detector payloads at `/_payload`, runs the scoring session, and returns the score. Exposes the page over Tailscale Funnel when `TS_AUTHKEY` is set. |
 
-The Bot Runner is an internal service. Its implementation is not part of this public repository; miners only need the submission contract described below and in the [miner commit example](examples/miner_commit/README.md).
+External dependencies (not started by this Compose file):
+
+| Dependency | Role |
+| --- | --- |
+| Agent service (`rest-agent-automation`) | Drives the configured agents (CLI, browser, and API agents) toward the detection page. Set with `AGD_CHALLENGE_AGENT_BASE` and `AGD_CHALLENGE_AGENT_KEY`. |
 
 ## Quick start
 
@@ -61,29 +63,36 @@ Copy `.env.example` before changing values. Keep secrets and deployment-specific
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `AGD_CHALLENGE_API_PORT` | `10001` | Public challenge API port. |
-| `AGD_CHALLENGE_API_KEY` | required | API key required by `POST /score`; use 9–128 alphanumeric or hyphen characters. |
+| `AGD_CHALLENGE_API_KEY` | required | API key for `POST /score`. At least 32 characters; placeholder values are rejected and startup fails if unset. |
+| `AGD_CHALLENGE_AGENT_KEY` | required | Key for the agent service. At least 32 characters; must match the agent service key. |
+| `AGD_CHALLENGE_API_LOGS_DIR` | `/var/log/rest-agd-challenge` | Log directory inside the container. |
+| `AGD_CHALLENGE_API_DATA_DIR` | `/var/lib/rest-agd-challenge` | Data directory inside the container. |
+| `TS_AUTHKEY` | empty | Tailscale auth key; needed only on first start. |
+| `TS_HOSTNAME` | `agd-challenge` | Tailscale hostname. |
+
+The configured agents, their endpoint paths, the agent service base URL, the web base URL, and timing (`wait_sec`, `next_sec`, `request_sec`) are defined in `src/ag_detection/challenge/api/configs/challenge.yml`. Detector files are named `<agent_name>.js`; the configured agents are `claude-code`, `codex`, `muse`, `cursor`, `comet`, `hark`, `aside-prompt`, `aside-open`, `claude-duet`, `grok`, `manus`, `gemini`, and `browserbase`, plus two human sessions.
 
 ## Miner evaluation workflow
 
-1. A miner retrieves the task from `GET /task`.
-2. The miner produces the required output and sends it to `POST /score` together with the corresponding task input and an API key.
-3. The evaluation service builds the submitted bot image, runs the simple-bot gate when enabled, then runs the challenge web sessions when enabled.
-4. The miner or operator reads the latest feedback from `GET /result`.
+1. The miner writes one detector file, `<agent_name>.js`, for each configured agent.
+2. The miner sends the files to `POST /score` as `commit_files`, with the `X-API-Key` header.
+3. The service writes the detector files and creates one session per configured agent plus two human sessions. It shuffles the sessions and visits them one at a time. Each session opens `/_web?session_id=...&run_id=...`, which records the arrival.
+4. The detection page runs the detectors and posts the results to `POST /_payload`, which records the report.
+5. `POST /score` returns the final score as a float once the run is scored.
 
-Submission requirements (file layout, Ruff compliance, bot page actions, and allowed Dockerfile sources) are listed in the [miner commit example](examples/miner_commit/README.md#-submission-requirements).
-
-Use Swagger for exact request and response schemas; they are versioned with the running API. Basic discovery calls:
+The latest run can be read at any time with `GET /result`:
 
 ```sh
-curl -s http://localhost:10001/task | jq
 curl -s http://localhost:10001/result | jq
 ```
 
-`POST /score` requires the `miner_input` and `miner_output` models returned/defined by the API. Do not hand-copy stale payload shapes: use `/docs` or `/openapi.json` from the deployed version.
+Use Swagger (`/docs`) or `/openapi.json` for exact request and response schemas. They are versioned with the running API, so do not hand-copy payload shapes.
+
+Scoring session states, outcomes, and the `/result` fields are documented in [docs/feedback.md](docs/feedback.md).
 
 ### Score API authentication
 
-`POST /score` requires `X-API-Key`; `GET /task`, `GET /result`, health, and documentation endpoints remain unauthenticated. Set a strong value in `AGD_CHALLENGE_API_KEY` before starting the service and distribute it only to authorized score clients.
+`POST /score` requires `X-API-Key`. `POST /_payload` requires the one-time `X-Report-Token` issued to each session on arrival at `/_web`; the API key is never sent to the detection page. `GET /result`, `GET /_web`, health, and documentation endpoints remain unauthenticated. Set a strong value in `AGD_CHALLENGE_API_KEY` before starting the service and distribute it only to authorized score clients.
 
 ```sh
 curl -sS -X POST http://localhost:10001/score \
@@ -92,12 +101,27 @@ curl -sS -X POST http://localhost:10001/score \
   --data @score-payload.json | jq
 ```
 
-The API returns `401` for a missing or invalid key. Keys must be 9–128 characters and contain only letters, digits, and hyphens. Keep the key in an environment variable or secret manager; never put it in a committed payload, URL, or shell history.
+`score-payload.json` contains `{"commit_files": [...]}`, with one `{"file_name": "<agent_name>.js", "content": "..."}` entry per configured agent.
+
+The API returns `401` for a missing or invalid key. Keys must be 32–128 characters and contain only letters, digits, and hyphens. Keep the key in an environment variable or secret manager; never put it in a committed payload, URL, or shell history.
+
+### Scoring
+
+Scoring is computed from the agent sessions and the two human sessions:
+
+- Each agent session passes (`found`) only if its own detector fired and no other detector fired.
+- Both human sessions must pass. A human session fails if any detector fires.
+- A session that does not report (timed out, never visited, or no payload) counts as `failed`.
+- If either human session fails, the score is `0.0`.
+- Otherwise the score is `found / total agent sessions`, rounded to 4 decimals.
+
+If the run errors, the score is `0.0`.
 
 ## Operations and troubleshooting
 
-- A failed build, simple-bot gate, or web session is reflected in the score according to the challenge configuration. Check the service logs (`./compose.sh logs -f`) when diagnosing it.
+- A session that never arrives or never reports is `failed`. A late or repeated `/_payload` returns `401` (token expired or already used).
 - Validate configuration before rollout with `./compose.sh validate`, and check service readiness with `/health`.
+- Check the service logs with `./compose.sh logs -f` when diagnosing a failed run. Logs are written under `volumes/storage/rest-agd-challenge/logs`.
 - Miner submissions are untrusted code. Run the stack on a controlled host and keep the score API key out of version control.
 
 ## Development and references
@@ -107,6 +131,6 @@ pip install -e .[dev]
 pre-commit install
 ```
 
-- [Miner commit example and submission requirements](examples/miner_commit/README.md)
+- [Scoring feedback and payload format](docs/feedback.md)
 - [Score submission skill](skills/agd-score-submission/SKILL.md)
 - [Release notes](docs/release-notes.md)
