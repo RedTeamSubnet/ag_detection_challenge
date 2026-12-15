@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from fastapi import APIRouter, Request, HTTPException, Depends, Query
+from fastapi import APIRouter, Request, HTTPException, Depends, Header, Query
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from api.core.dependencies.auth import auth_api_key
@@ -20,7 +20,7 @@ router = APIRouter(tags=["Challenge"])
 @router.post(
     "/score",
     summary="Score",
-    description="Open a scoring session for the miner output; wait for the scorer callback on /payload; return the final score.",
+    description="Run one scoring session for the miner output (detector files) and return the final score.",
     response_class=JSONResponse,
     responses={400: {}, 422: {}},
     dependencies=[Depends(auth_api_key)],
@@ -72,20 +72,35 @@ def get_web(
     return service.render_web_page(request=request, session_id=session_id, run_id=run_id)
 
 
+@router.get(
+    "/_web/token",
+    summary="Report token",
+    description="Returns the one-time report token for an arrived session. Works once per session.",
+    response_class=JSONResponse,
+    responses={404: {}},
+)
+def get_web_token(
+    session_id: Optional[str] = Query(None, min_length=1, max_length=64),
+    run_id: Optional[str] = Query(None, min_length=1, max_length=64),
+):
+    return JSONResponse(service.issue_report_token(session_id=session_id, run_id=run_id), headers={"Cache-Control": "no-store"})
+
+
 @router.post(
     "/_payload",
     summary="Detection results",
-    description="The detections page posts per-agent results for a session_id and run_id.",
+    description="The detections page posts per-agent results. Requires the one-time X-Report-Token from /_web.",
     response_class=JSONResponse,
-    responses={401: {}, 404: {}, 422: {}},
-    dependencies=[Depends(auth_api_key)],
+    responses={401: {}, 422: {}},
 )
-def post_payload(request: Request, payload: PayloadRequest):
+def post_payload(
+    request: Request,
+    payload: PayloadRequest,
+    x_report_token: Optional[str] = Header(None, alias="X-Report-Token", max_length=128),
+):
     _request_id = request.state.request_id
-    logger.info(
-        f"[{_request_id}] - Recording payload for session {payload.session_id}..."
-    )
-    service.record_payload(payload=payload)
+    logger.info(f"[{_request_id}] - Recording payload for session {payload.session_id}...")
+    service.record_payload(payload=payload, token=x_report_token)
     return BaseResponse(request=request, message="Payload recorded.")
 
 

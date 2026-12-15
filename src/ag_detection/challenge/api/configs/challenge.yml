@@ -5,7 +5,6 @@ challenge:
   wait_sec: 10
   next_sec: 5.0
   request_sec: 60
-  max_missed: 3
   agents:
     - name: "claude-code"
       path: "/agent-cli/claude-code/run"

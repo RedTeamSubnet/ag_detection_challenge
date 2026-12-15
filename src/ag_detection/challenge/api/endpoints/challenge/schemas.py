@@ -9,7 +9,7 @@ from api.config import config
 from api.core.constants import ALPHANUM_REGEX
 
 MAX_FILE_LINES = 500
-DETECTIONS_DIR = Path(__file__).resolve().parents[2] / "template" / "static" / "detections"
+MAX_FILE_BYTES = 64 * 1024  # per detector file; stops single-line/minified blobs
 COMMIT_FILE_REGEX = r"^[a-z0-9-]+\.js$"
 
 
@@ -28,11 +28,15 @@ class CommitFilePM(BaseModel):
     )
 
 
+# Stub detectors (return false). Used only as the OpenAPI example; never served.
+EXAMPLE_DETECTIONS_DIR = Path(__file__).resolve().parents[2] / "examples" / "detections"
+
+
 def _example_commit_files() -> List[Dict[str, str]]:
-    """Read the detector file of each configured agent for the schema example."""
+    """Read the stub detector of each configured agent for the schema example."""
     examples = []
     for agent in config.challenge.agents:
-        _file = DETECTIONS_DIR / f"{agent.name}.js"
+        _file = EXAMPLE_DETECTIONS_DIR / f"{agent.name}.js"
         if _file.is_file():
             examples.append(
                 {"file_name": _file.name, "content": _file.read_text(encoding="utf-8")}
@@ -70,6 +74,12 @@ class MinerOutput(BaseModel):
                 raise ValueError(
                     f"{item.file_name} content is too long, max {MAX_FILE_LINES} lines are allowed"
                 )
+            if "</script" in item.content.lower() or "<!--" in item.content:
+                raise ValueError(f"{item.file_name} contains markup that is not allowed (</script or <!--)")
+            if len(item.content.encode("utf-8")) > MAX_FILE_BYTES:
+                raise ValueError(
+                    f"{item.file_name} is too large, max {MAX_FILE_BYTES} bytes are allowed"
+                )
         return val
 
     def get_detection_files(self) -> Dict[str, str]:
@@ -87,7 +97,7 @@ class DetectionResultPM(BaseModel):
         description="Name of the agent the detector ran for.",
         examples=["claude-code"],
     )
-    detected: bool = Field(..., title="Detected")
+    detected: bool = Field(..., title="Detected", description="True only if this agent's detector returned true.")
     raw: Any = Field(default=None, title="Raw", description="Raw detector return value.")
 
 

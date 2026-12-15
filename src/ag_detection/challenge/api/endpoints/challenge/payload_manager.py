@@ -1,8 +1,12 @@
 # -*- coding: utf-8 -*-
 
 import copy
+import hashlib
+import hmac
 import random
+import secrets
 import threading
+import time
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -10,6 +14,12 @@ from api.config import config
 
 _lock = threading.RLock()
 HUMAN_SESSION_COUNT = 2
+# A report token is valid for this long after arrival, and only once.
+REPORT_TOKEN_TTL_SEC = 120
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 class PayloadManager:
@@ -49,6 +59,9 @@ class PayloadManager:
                 "detected_agents": [],
                 "collided": False,
                 "outcome": None,
+                "token_issued": False,
+                "report_token_hash": None,
+                "report_token_expires_at": 0.0,
             }
             for index, entry in enumerate(entries, start=1)
         ]
@@ -97,32 +110,57 @@ class PayloadManager:
             return bool(session and session["status"] == "reported")
 
     def expire_unreported(self, session_id: str) -> None:
-        """Arrived but no payload within the window: close it so a late payload is rejected."""
+        """Arrived but no payload within the window: close it and revoke its token."""
         with _lock:
             session = self._find_by_id(session_id)
             if session is not None and session["status"] not in ("reported", "timed_out"):
                 session["status"] = "timed_out"
+                session["report_token_hash"] = None
 
     def record_arrival(self, session_id: str, run_id: str) -> bool:
+        """Mark the session arrived. Single-use: a second arrival for the same session is refused."""
         with _lock:
             session = self._find(session_id, run_id)
-            if session is None or session["status"] == "timed_out":
+            if session is None or session["arrived"] or session["status"] in ("timed_out", "reported"):
                 return False
             session["arrived"] = True
-            if session["status"] == "sent":
+            if session["status"] in ("pending", "sent"):
                 session["status"] = "arrived"
             return True
 
-    def record_payload(self, session_id: str, run_id: str, results: List[Dict[str, Any]]) -> bool:
+    def issue_report_token(self, session_id: str, run_id: str) -> Optional[str]:
+        """Issue the one-time report token. Only once per arrived session; None otherwise."""
         with _lock:
             session = self._find(session_id, run_id)
-            if session is None or session["status"] == "timed_out":
-                return False
-            if session["status"] == "reported":
-                session["collided"] = True
-                session["outcome"] = "failed"
-                return True
+            if (
+                session is None
+                or not session["arrived"]
+                or session["token_issued"]
+                or session["status"] != "arrived"
+            ):
+                return None
+            token = secrets.token_urlsafe(32)
+            session["token_issued"] = True
+            session["report_token_hash"] = _hash_token(token)
+            session["report_token_expires_at"] = time.monotonic() + REPORT_TOKEN_TTL_SEC
+            return token
 
+    def record_payload(
+        self, session_id: str, run_id: str, token: Optional[str], results: List[Dict[str, Any]]
+    ) -> bool:
+        """Accept one payload per session, only with the matching unexpired token. Token is then spent."""
+        with _lock:
+            session = self._find(session_id, run_id)
+            if session is None or not token or not session["report_token_hash"]:
+                return False
+            if time.monotonic() > session["report_token_expires_at"]:
+                return False
+            if not hmac.compare_digest(session["report_token_hash"], _hash_token(token)):
+                return False
+            if session["status"] != "arrived":
+                return False
+
+            session["report_token_hash"] = None  # single use
             fired = [item["agent_name"] for item in results if item["detected"]]
             session["detected_agents"] = list(fired)
             if session["kind"] == "human":
@@ -136,6 +174,12 @@ class PayloadManager:
             session["status"] = "reported"
             return True
 
+    def clear_tokens(self) -> None:
+        """Revoke every outstanding report token (end of run)."""
+        with _lock:
+            for session in self._run["sessions"]:
+                session["report_token_hash"] = None
+
     def human_failed(self) -> bool:
         with _lock:
             return any(
@@ -146,8 +190,9 @@ class PayloadManager:
         with _lock:
             sessions = self._run["sessions"]
             for session in sessions:
+                # Anything not reported (timed out, never visited, or silenced) counts as failed.
                 if session["status"] != "reported":
-                    session["outcome"] = "missed"
+                    session["outcome"] = "failed"
 
             agent_sessions = [s for s in sessions if s["kind"] == "agent"]
             human_sessions = [s for s in sessions if s["kind"] == "human"]
@@ -155,19 +200,12 @@ class PayloadManager:
 
             total = len(agent_sessions)
             found = sum(1 for s in agent_sessions if s["outcome"] == "found")
-            failed = sum(1 for s in agent_sessions if s["outcome"] == "failed")
-            missed = sum(1 for s in agent_sessions if s["outcome"] == "missed")
-            max_missed = config.challenge.max_missed
-            denominator = total - missed
+            failed = total - found
 
-            if not humans_passed:
-                score = 0.0
-            elif missed > max_missed:
-                score = 0.0
-            elif denominator <= 0:
+            if not humans_passed or total == 0:
                 score = 0.0
             else:
-                score = round(found / denominator, 4)
+                score = round(found / total, 4)
 
             self._run.update(
                 {
@@ -177,8 +215,6 @@ class PayloadManager:
                         "total": total,
                         "found": found,
                         "failed": failed,
-                        "missed": missed,
-                        "denominator": denominator,
                         "humans_passed": humans_passed,
                     },
                 }
@@ -192,6 +228,10 @@ class PayloadManager:
     def get_result(self) -> Dict[str, Any]:
         with _lock:
             result = copy.deepcopy(self._run)
+            for session in result["sessions"]:
+                session.pop("report_token_hash", None)
+                session.pop("token_issued", None)
+                session.pop("report_token_expires_at", None)
             result["reported_agent_names"] = [
                 session["agent_name"]
                 for session in self._run["sessions"]
