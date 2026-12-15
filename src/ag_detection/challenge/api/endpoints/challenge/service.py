@@ -53,7 +53,6 @@ def render_web_page(request: Request, session_id: Optional[str], run_id: Optiona
     if not payload_manager.record_arrival(session_id, run_id):
         logger.error(f"Unknown, repeated, or closed session on /_web: {session_id}/{run_id}")
         raise BaseHTTPException(error_enum=ErrorCodeEnum.NOT_FOUND, message="Unknown session_id or run_id.")
-    logger.success(f"Agent session {session_id} arrived")
 
     _nonce = secrets.token_urlsafe(16)
     _base = str(config.challenge.web_base).rstrip("/")
@@ -93,7 +92,6 @@ def record_payload(payload: PayloadRequest, token: Optional[str]) -> None:
             message="Invalid or expired report token.",
             headers={"WWW-Authenticate": 'X-Report-Token error="invalid_token"'},
         )
-    logger.success(f"Payload recorded for session {payload.session_id}")
 
 
 def get_result() -> Dict:

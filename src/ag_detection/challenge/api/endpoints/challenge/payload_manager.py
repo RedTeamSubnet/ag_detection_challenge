@@ -11,6 +11,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from api.config import config
+from api.logger import logger
 
 _lock = threading.RLock()
 HUMAN_SESSION_COUNT = 2
@@ -172,6 +173,7 @@ class PayloadManager:
                 session["collided"] = len(fired) > 1
             session["outcome"] = "found" if session["detected"] and not session["collided"] else "failed"
             session["status"] = "reported"
+            logger.success(f"[{run_id}] {session['agent_name']} ({session['kind']}) sent payload successfully")
             return True
 
     def clear_tokens(self) -> None:

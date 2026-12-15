@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Report tokens: how they work</title>
+<style>
+  :root {
+    --ink: #1d1d1f; --muted: #6b6b70; --line: #d9d9de; --bg: #fafaf7;
+    --card: #ffffff; --ok: #2e7d32; --warn: #b26a00; --bad: #c62828;
+    --blue: #1f5fbf; --honey: #f6c343;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: 28px 32px 8px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  p.lead { margin: 0; color: var(--muted); max-width: 820px; }
+  main { padding: 16px 32px 48px; display: grid; gap: 24px; max-width: 1100px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; }
+  code { background: #f1f1ee; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+
+  /* Sequence */
+  .lanes { display: grid; grid-template-columns: 160px 1fr 160px 1fr 160px; align-items: stretch; gap: 0; }
+  .lane { text-align: center; font-weight: 600; padding: 8px 4px; border-bottom: 2px solid var(--ink); font-size: 13px; }
+  .lane small { display: block; font-weight: 400; color: var(--muted); }
+  .step { display: contents; }
+  .cell { padding: 10px 6px; min-height: 64px; position: relative; }
+  .msg { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; background: #fff; }
+  .msg b { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
+  .msg.key { border-color: var(--honey); background: #fff9e6; }
+  .msg.bad { border-color: var(--bad); }
+  .arrow { display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--muted); }
+
+  /* Lifecycle */
+  .states { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .state { border-radius: 8px; padding: 10px 12px; border: 2px solid; min-width: 170px; font-size: 13px; background: #fff; }
+  .state strong { display: block; font-size: 14px; }
+  .s-none { border-color: #888; }
+  .s-issued { border-color: var(--blue); }
+  .s-spent { border-color: var(--ok); }
+  .s-dead { border-color: var(--bad); }
+  .edge { color: var(--muted); font-size: 12px; padding: 0 4px; }
+
+  /* Visibility matrix */
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .yes { color: var(--ok); font-weight: 600; }
+  .no { color: var(--bad); font-weight: 600; }
+  .partial { color: var(--warn); font-weight: 600; }
+
+  /* Timer */
+  .timer { display: grid; gap: 10px; }
+  .bar { height: 26px; background: #eee; border-radius: 6px; position: relative; overflow: hidden; }
+  .fill { height: 100%; background: var(--ok); width: 100%; transition: width .15s linear, background .2s; }
+  .fill.late { background: var(--bad); }
+  input[type=range] { width: 100%; }
+  .result { font-size: 14px; }
+
+  @media (max-width: 800px) {
+    .lanes { grid-template-columns: 1fr; }
+    .lane { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Report tokens: how they work</h1>
+  <p class="lead">A report token proves that a result came from the page of one session, and only once. The page never shows the token, and detector code cannot read it.</p>
+</header>
+
+<main>
+
+<section>
+  <h2>1. The flow, step by step</h2>
+  <p class="lead">Read top to bottom. Each row is one request. The agent's browser runs the page; the server holds the state.</p>
+  <div style="margin-top:14px; display:grid; gap:10px;">
+
+    <div class="msg"><b>STEP 1 · Agent visits the page</b>
+      <code>GET /_web?session_id=…&amp;run_id=…</code><br>
+      Server marks the session <em>arrived</em>. This works only once per session. A reload is refused.<br>
+      The page comes back with <strong>no token in it</strong>. Detector code is inside inert <code>text/plain</code> blocks.
+    </div>
+
+    <div class="msg key"><b>STEP 2 · Bootstrap asks for the token</b>
+      <code>GET /_web/token?session_id=…&amp;run_id=…</code><br>
+      Server checks: arrived, and no token issued yet. Then it makes a random 32-byte token, stores only its SHA-256 hash, sets an expiry 120 s from now, and returns the raw token once (<code>Cache-Control: no-store</code>).
+    </div>
+
+    <div class="msg key"><b>STEP 3 · Bootstrap holds the token in a closure</b>
+      The token lives in a local variable of the bootstrap script. It is not written to the DOM, cookies, or the URL.<br>
+      <strong>Only now</strong> does the bootstrap insert the detector code and run it.
+    </div>
+
+    <div class="msg"><b>STEP 4 · Bootstrap reports</b>
+      <code>POST /_payload</code> with header <code>X-Report-Token: &lt;token&gt;</code> and the results.<br>
+      Server checks: a token is issued, not expired, matches the stored hash (constant-time compare), and session status is <em>arrived</em>. Then it clears the hash and marks the session <em>reported</em>.
+    </div>
+
+    <div class="msg bad"><b>STEP 5 · Anything else</b>
+      Wrong token, expired token, a replay, or an unknown session all return <strong>401</strong> with the same message, so the response does not reveal which check failed.<br>
+      A second <code>GET /_web/token</code> returns <strong>404</strong>.
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <h2>2. Lifecycle of one token</h2>
+  <p class="lead">A token moves through these states. Only one transition makes it usable again, and there is none.</p>
+  <div class="states" style="margin-top:14px;">
+    <div class="state s-none"><strong>No token</strong>Session has not arrived, or the token was not requested yet.</div>
+    <span class="edge">→ step 2 (token requested)</span>
+    <div class="state s-issued"><strong>Issued</strong>Hash stored. Valid until used, expired, or revoked.</div>
+    <span class="edge">→ step 4 (valid payload)</span>
+    <div class="state s-spent"><strong>Spent</strong>Hash cleared. Session reported. Cannot be used again.</div>
+  </div>
+  <div class="states" style="margin-top:14px;">
+    <div class="state s-issued"><strong>Issued</strong></div>
+    <span class="edge">→ 120 s pass</span>
+    <div class="state s-dead"><strong>Expired</strong>Any payload returns 401.</div>
+    <span class="edge">or</span>
+    <div class="state s-dead"><strong>Revoked</strong>Session timed out, or the run ended (<code>clear_tokens()</code>).</div>
+  </div>
+</section>
+
+<section>
+  <h2>3. Expiry timer (try it)</h2>
+  <p class="lead">Drag the slider to see whether a token issued at time 0 would still be accepted at that moment, assuming it was not yet used.</p>
+  <div class="timer" style="margin-top:12px;">
+    <label>Seconds since the token was issued: <strong id="t-val">0</strong> s</label>
+    <input id="t" type="range" min="0" max="180" value="0" />
+    <div class="bar"><div id="fill" class="fill"></div></div>
+    <div id="verdict" class="result"></div>
+  </div>
+</section>
+
+<section>
+  <h2>4. Who can see what</h2>
+  <p class="lead">The question for each party: can it learn the token, or send a valid report?</p>
+  <table style="margin-top:12px;">
+    <tr><th>Party</th><th>Can read the token?</th><th>Can send a valid report?</th><th>Why</th></tr>
+    <tr><td>Detector code (miner)</td><td class="no">No</td><td class="no">No</td><td>Runs only after the token is in the bootstrap closure. Cannot read closure variables or the DOM for it.</td></tr>
+    <tr><td>Page DOM and inline HTML</td><td class="no">No</td><td class="no">No</td><td>The token is never written into the HTML or any attribute.</td></tr>
+    <tr><td>Cookies, localStorage, URL</td><td class="no">No</td><td class="no">No</td><td>Not used for the token.</td></tr>
+    <tr><td>Server</td><td class="partial">Hash only</td><td class="partial">Checks the hash</td><td>Stores the SHA-256 hash, not the token. Compares in constant time.</td></tr>
+    <tr><td>Operator of the visiting browser</td><td class="partial">Possibly</td><td class="partial">Possibly</td><td>Can use DevTools to read the network response from step 2. This is outside what the page can prevent.</td></tr>
+    <tr><td>Outside network</td><td class="no">No</td><td class="no">No</td><td>Token endpoints need a valid, unused session. Port 10001 is blocked at GCP.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>5. Why detector code cannot get the token</h2>
+  <p class="lead">The protection is about order, not about blocking network calls.</p>
+  <table style="margin-top:12px;">
+    <tr><th>Attempt</th><th>What happens</th></tr>
+    <tr><td>Call <code>/_web/token</code> before the bootstrap</td><td>Not possible. Detector code is inert until the bootstrap inserts it, and the bootstrap runs first.</td></tr>
+    <tr><td>Call <code>/_web/token</code> after the bootstrap</td><td>404. The token was already issued for this session.</td></tr>
+    <tr><td>Read the token from a variable</td><td>Not possible. It is a closure variable in the bootstrap script.</td></tr>
+    <tr><td>Patch <code>fetch</code> or <code>JSON.stringify</code> to alter the report</td><td>No effect on the token. The bootstrap captured the built-ins before any detector code ran.</td></tr>
+    <tr><td>Report its own result with a guessed token</td><td>401. The guess does not match the stored hash.</td></tr>
+    <tr><td>Reload the page to get a new arrival</td><td>Refused. Arrival is single-use, so no new token can be issued.</td></tr>
+  </table>
+</section>
+
+</main>
+
+<script>
+  // Expiry timer. Mirrors the server rule: valid if now - issued < 120 s and not yet spent.
+  (function () {
+    var TTL = 120;
+    var slider = document.getElementById("t");
+    var val = document.getElementById("t-val");
+    var fill = document.getElementById("fill");
+    var verdict = document.getElementById("verdict");
+    function render() {
+      var t = Number(slider.value);
+      val.textContent = t;
+      var left = Math.max(0, TTL - t);
+      fill.style.width = (left / TTL * 100) + "%";
+      if (t < TTL) {
+        fill.classList.remove("late");
+        verdict.innerHTML = "<span class='yes'>Accepted</span> if unused. " + left + " s left.";
+      } else {
+        fill.classList.add("late");
+        verdict.innerHTML = "<span class='no'>Rejected (401).</span> Expired after " + TTL + " s.";
+      }
+    }
+    slider.addEventListener("input", render);
+    render();
+  })();
+</script>
+</body>
+</html>

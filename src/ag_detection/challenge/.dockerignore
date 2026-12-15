@@ -535,7 +535,6 @@ README.md
 **/Thumbs.db
 **/venv
 **/env
-**/examples
 **/modules
 **/volumes
 **/*.egg-info
