@@ -14,6 +14,7 @@ from beans_logging_fastapi import (
 
 from api.config import config
 from api.core.middlewares import ProcessTimeMiddleware, RequestIdMiddleware
+from api.core.middlewares._request_size import RequestSizeLimitMiddleware
 
 
 @validate_call(config={"arbitrary_types_allowed": True})
@@ -43,6 +44,7 @@ def add_middlewares(app: FastAPI) -> None:
     )
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(ProcessTimeMiddleware)
+    app.add_middleware(RequestSizeLimitMiddleware)
 
     return
 
