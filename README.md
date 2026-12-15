@@ -2,8 +2,6 @@
 
 Agent Detection Challenge is a RedTeam Subnet evaluation service. A miner submits detector files (one per configured agent). The service opens a detection page, has each configured agent and two human sessions visit it, collects the detector results, and returns a score.
 
-Canonical product docs: <https://docs.theredteam.io/latest/challenges/bot-virus-challenge>.
-
 ## Components
 
 The default Compose stack (`compose.yml`) starts one service:
@@ -92,7 +90,7 @@ Scoring session states, outcomes, and the `/result` fields are documented in [do
 
 ### Score API authentication
 
-`POST /score` requires `X-API-Key`. `POST /_payload` requires the one-time `X-Report-Token` issued to each session on arrival at `/_web`; the API key is never sent to the detection page. `GET /result`, `GET /_web`, health, and documentation endpoints remain unauthenticated. Set a strong value in `AGD_CHALLENGE_API_KEY` before starting the service and distribute it only to authorized score clients.
+`POST /score` requires `X-API-Key`. `POST /_payload` requires the one-time `X-Report-Token`, which the detection page fetches once from `GET /_web/token`; the API key is never sent to the detection page. `GET /result`, `GET /_web`, health, and documentation endpoints remain unauthenticated. Set a strong value in `AGD_CHALLENGE_API_KEY` before starting the service and distribute it only to authorized score clients.
 
 ```sh
 curl -sS -X POST http://localhost:10001/score \
@@ -132,5 +130,3 @@ pre-commit install
 ```
 
 - [Scoring feedback and payload format](docs/feedback.md)
-- [Score submission skill](skills/agd-score-submission/SKILL.md)
-- [Release notes](docs/release-notes.md)

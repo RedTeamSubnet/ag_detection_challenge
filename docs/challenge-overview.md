@@ -14,7 +14,7 @@ Your script has to work across very different setups, because the agents run in 
 
 - One file per configured agent: `<agent_name>.js`.
 - Files are sent to `POST /score` as `commit_files`, each as `{"file_name": "<agent_name>.js", "content": "..."}`.
-- Each file must define a function named `detect_<agent_name>` (with `-` replaced by `_`) that returns `true` or `false`, and expose it on `window`. The stub files in the repository follow this convention:
+- Each file must define a function named `detect_<agent_name>` (with `-` replaced by `_`) that returns `true` or `false`, and expose it on `window`. Example:
 
 ```js
 function detect_claude_code() {
