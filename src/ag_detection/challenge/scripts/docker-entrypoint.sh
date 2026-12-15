@@ -38,7 +38,7 @@ _start_tailscale()
 	_running || { echo "[ERROR]: Tailscale did not reach Running state." >&2; exit 2; }
 
 	_ts funnel reset >/dev/null 2>&1 || true
-	for _p in /_web /_payload /static; do
+	for _p in /_web /_payload; do
 		_out="$(_ts funnel --bg --set-path "${_p}" "http://127.0.0.1:${AGD_CHALLENGE_API_PORT}${_p}" 2>&1 || true)"
 		echo "${_out}"
 		echo "${_out}" | grep -q "Funnel started" \
