@@ -6,14 +6,14 @@ Agent Detection Challenge is a RedTeam Subnet evaluation service. A miner submit
 
 The default Compose stack (`compose.yml`) starts one service:
 
-| Component | Role |
-| --- | --- |
+| Component       | Role                                                                                                                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `challenge-api` | Public challenge API: accepts miner `commit_files`, serves the detection page at `/_web`, collects detector payloads at `/_payload`, runs the scoring session, and returns the score. Exposes the page over Tailscale Funnel when `TS_AUTHKEY` is set. |
 
 External dependencies (not started by this Compose file):
 
-| Dependency | Role |
-| --- | --- |
+| Dependency                              | Role                                                                                                                                                      |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Agent service (`rest-agent-automation`) | Drives the configured agents (CLI, browser, and API agents) toward the detection page. Set with `AGD_CHALLENGE_AGENT_BASE` and `AGD_CHALLENGE_AGENT_KEY`. |
 
 ## Quick start
@@ -58,15 +58,15 @@ Stop the stack when finished:
 
 Copy `.env.example` before changing values. Keep secrets and deployment-specific values outside version control.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `AGD_CHALLENGE_API_PORT` | `10001` | Public challenge API port. |
-| `AGD_CHALLENGE_API_KEY` | required | API key for `POST /score`. At least 32 characters; placeholder values are rejected and startup fails if unset. |
-| `AGD_CHALLENGE_AGENT_KEY` | required | Key for the agent service. At least 32 characters; must match the agent service key. |
-| `AGD_CHALLENGE_API_LOGS_DIR` | `/var/log/rest-agd-challenge` | Log directory inside the container. |
-| `AGD_CHALLENGE_API_DATA_DIR` | `/var/lib/rest-agd-challenge` | Data directory inside the container. |
-| `TS_AUTHKEY` | empty | Tailscale auth key; needed only on first start. |
-| `TS_HOSTNAME` | `agd-challenge` | Tailscale hostname. |
+| Variable                     | Default                       | Purpose                                                                                                        |
+| ---------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `AGD_CHALLENGE_API_PORT`     | `10001`                       | Public challenge API port.                                                                                     |
+| `AGD_CHALLENGE_API_KEY`      | required                      | API key for `POST /score`. At least 32 characters; placeholder values are rejected and startup fails if unset. |
+| `AGD_CHALLENGE_AGENT_KEY`    | required                      | Key for the agent service. At least 32 characters; must match the agent service key.                           |
+| `AGD_CHALLENGE_API_LOGS_DIR` | `/var/log/rest-agd-challenge` | Log directory inside the container.                                                                            |
+| `AGD_CHALLENGE_API_DATA_DIR` | `/var/lib/rest-agd-challenge` | Data directory inside the container.                                                                           |
+| `TS_AUTHKEY`                 | empty                         | Tailscale auth key; needed only on first start.                                                                |
+| `TS_HOSTNAME`                | `random-hostname`             | Tailscale hostname.                                                                                            |
 
 The configured agents, their endpoint paths, the agent service base URL, the web base URL, and timing (`wait_sec`, `next_sec`, `request_sec`) are defined in `src/ag_detection/challenge/api/configs/challenge.yml`. Detector files are named `<agent_name>.js`; the configured agents are `claude-code`, `codex`, `muse`, `cursor`, `comet`, `hark`, `aside-prompt`, `aside-open`, `claude-duet`, `grok`, `manus`, `gemini`, and `browserbase`, plus two human sessions.
 
