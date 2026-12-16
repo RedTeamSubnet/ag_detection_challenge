@@ -14,6 +14,10 @@ RUN python3 -m pip install --no-cache-dir -r requirements.txt
 # Copy application source code
 COPY ./src .
 
+# Detection files served by /solve
+COPY ./detections ./detections
+ENV DETECTIONS_DIR=/app/detections
+
 EXPOSE 10002
 
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "10002"]

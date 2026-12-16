@@ -1,9 +1,11 @@
+import os
 import sys
 import logging
-import pathlib
 from pathlib import Path
 
 from fastapi import FastAPI, Body, HTTPException
+from pydantic import ValidationError
+
 from data_types import MinerInput, MinerOutput, CommitFilePM
 
 logger = logging.getLogger(__name__)
@@ -14,8 +16,30 @@ logging.basicConfig(
     format="[%(asctime)s | %(levelname)s | %(filename)s:%(lineno)d]: %(message)s",
 )
 
+# Default: <miner_commit>/detections (Docker sets DETECTIONS_DIR=/app/detections).
+DETECTIONS_DIR = Path(
+    os.environ.get(
+        "DETECTIONS_DIR",
+        Path(__file__).resolve().parents[1] / "detections",
+    )
+)
 
 app = FastAPI()
+
+
+def load_detection_files(directory: Path) -> list[CommitFilePM]:
+    """Read every *.js file in `directory` (non-recursive) as a CommitFilePM."""
+    files: list[CommitFilePM] = []
+    for path in sorted(directory.glob("*.js")):
+        if not path.is_file():
+            continue
+        files.append(
+            CommitFilePM(
+                file_name=path.name,
+                content=path.read_text(encoding="utf-8"),
+            )
+        )
+    return files
 
 
 @app.get("/health")
@@ -25,29 +49,20 @@ def health():
 
 @app.post("/solve", response_model=MinerOutput)
 def solve(miner_input: MinerInput = Body(...)) -> MinerOutput:
-
-    logger.info("Retrieving commit files...")
-    _miner_output: MinerOutput
+    logger.info(f"Loading detection files from {DETECTIONS_DIR}...")
     try:
-        _src_dir = pathlib.Path(__file__).parent.resolve()
-        _commit_dir = _src_dir / "commit"
-        _commit_paths: list[Path] = list(_commit_dir.glob("*"))
+        if not DETECTIONS_DIR.is_dir():
+            raise FileNotFoundError(f"detections dir not found: {DETECTIONS_DIR}")
+        commit_files = load_detection_files(DETECTIONS_DIR)
+        miner_output = MinerOutput(commit_files=commit_files)
+    except (OSError, ValueError, ValidationError) as err:
+        logger.error(f"Failed to build miner output: {err}")
+        raise HTTPException(
+            status_code=500, detail=f"Invalid detection files: {err}"
+        ) from err
 
-        _commit_files: list[CommitFilePM] = []
-        for _commit_path in _commit_paths:
-            with open(_commit_path) as _commit_file:
-                _commit_file_pm = CommitFilePM(
-                    file_name=_commit_path.name, content=_commit_file.read()
-                )
-                _commit_files.append(_commit_file_pm)
-
-        _miner_output = MinerOutput(commit_files=_commit_files)
-        logger.info("Successfully retrieved commit files.")
-    except Exception as err:
-        logger.error(f"Failed to retrieve commit files: {str(err)}")
-        raise HTTPException(status_code=500, detail="Failed to retrieve commit files.")
-
-    return _miner_output
+    logger.info(f"Returning {len(miner_output.commit_files)} detection files.")
+    return miner_output
 
 
 __all__ = ["app"]

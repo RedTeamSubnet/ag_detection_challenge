@@ -1,10 +1,11 @@
 # Miner Commit - Agent Detection Challenge
 
-This is a miner commit API example for Agent Detection Challenge.
+This is a miner commit API example for Agent Detection Challenge. The `/solve` endpoint returns the detector files in `detections/` as JSON.
 
 ## ✨ Features
 
-- Miner commit
+- `/solve` endpoint: reads every `detections/*.js` file and returns them as `commit_files`
+- Validation of each file against the `MinerOutput` schema rules
 - Health check endpoint
 - FastAPI
 - Web service
@@ -41,6 +42,12 @@ uvicorn app:app --host="0.0.0.0" --port=10002 --no-access-log --no-server-header
 uvicorn app:app --host="0.0.0.0" --port=10002 --no-access-log --no-server-header --proxy-headers --forwarded-allow-ips="*" --reload
 ```
 
+By default the server reads detections from `<miner_commit>/detections`. To use another folder, set `DETECTIONS_DIR`:
+
+```sh
+DETECTIONS_DIR=/path/to/detections uvicorn app:app --port=10002
+```
+
 ### 4. ✅ Check server is running
 
 Check with CLI (curl):
@@ -61,74 +68,87 @@ Check with web browser:
 
 ## 📋 Submission Requirements
 
-Your submission is evaluated only if it meets all of the following requirements.
+Your submission is the set of detector files in `detections/`. `/solve` reads them and returns them as `commit_files`. It is evaluated only if every file meets the rules below.
 
-### 1. 🐍 `bot.py` must pass Ruff
+### 1. 📁 File names
 
-`src/commit/bot.py` must pass Ruff with the provided `.ruff.toml` and report no findings:
+- Only files ending in `.js` in the top level of `detections/` are read. Subfolders are ignored.
+- Each file name must match `^[a-z0-9-]+\.js$`: lowercase letters, digits and `-`, then `.js`.
+- Name length is 4 to 80 characters.
+- Each file is named `<agent_name>.js`, for example `claude-code.js`.
+- No duplicate names.
 
-```sh
-ruff check --config .ruff.toml src/commit/bot.py
-```
+### 2. 📄 File content
 
-Also check the line limits enforced by `/solve`:
+- Content is read as UTF-8 and stripped of leading and trailing whitespace.
+- Content must be at least **2** characters.
+- Each file has at most **500** lines.
+- Each file is at most **64 KB** (65536 bytes).
+- Content must not contain `</script` or `<!--`, in any letter case.
+- Each file defines `detect_<agent_name>()` on `window`.
 
-- `bot.py`: at most **2000** lines
-- Any other submitted file: at most **500** lines
+### 3. 🧹 ESLint must pass for every file
 
-### 2. 🤖 The bot must perform the required page actions
+Each file must pass ESLint with the provided `eslint.config-1.mjs`. The check runs on every file separately, so lint each file on its own command. A problem in any one file fails the submission.
 
-The bot runs against the challenge web page and must, in order:
-
-1. Click the three corner buttons: `click-here-1`, `click-here-2`, and `click-here-3`.
-2. Type into the username and password fields:
-    - `username` (`<input type="text">`): at least **16** characters
-    - `password` (`<input type="password">`): at least **16** characters
-3. Click the `submit` button.
-
-Elements are identified by their `id`. Use these ids exactly as written.
-
-To rehearse these steps locally, open the [practice page](practice/README.md). It has the same layout and ids as the challenge page and shows a PASS/FAIL result for each requirement after you press Submit:
-
-![Practice page check result](../../docs/images/web-page.png)
-
-### 3. 🐳 `src/commit/Dockerfile` must use only allowed sources
-
-Only `src/commit/Dockerfile` is checked. It is one of the files `/solve` returns, and it is the Dockerfile the platform builds. Any other Dockerfile in the repository is ignored.
-
-Your `src/commit/Dockerfile` must fetch content only from the locations below. The build network is restricted: a download from any other location fails.
-
-| Category | Allowed provider |
-| --- | --- |
-| Base image (`FROM`) | Docker container registry (see note below) |
-| Debian packages (`apt-get`) | Debian package repositories |
-| Ubuntu packages (`apt-get`) | Ubuntu package repositories |
-| Alpine packages (`apk`) | Alpine Linux package CDN |
-| Python packages (`pip`) | PyPI and Python Package Index file host |
-| JavaScript packages (`npm`, `yarn`) | npm registry and Yarn registry |
-| Java packages (Maven) | Maven Central |
-| Go modules (`go`) | Go module proxy and Go checksum database |
-| Rust crates (`cargo`) | crates.io |
-
-Note: the build network does not proxy container registries. `FROM` images are pulled by the host Docker daemon before the build, so only base images that the challenge operator has made available can be used.
-
-### 4. 🔍 Validate before submission
-
-Before submitting:
+The config requires `eslint`, `@eslint/js`, and `globals`:
 
 ```sh
-# Lint check (requirement 1):
-ruff check --config .ruff.toml src/commit/bot.py
-
-# Send a POST /solve request to confirm your submission is valid and within the line limits:
-curl -s -X POST http://localhost:10002/solve -H "Content-Type: application/json" -d '{}' | jq
+npm install --save-dev eslint @eslint/js globals
 ```
+
+Lint one file at a time:
+
+```sh
+npx eslint -c eslint.config-1.mjs detections/claude-code.js
+npx eslint -c eslint.config-1.mjs detections/cursor.js
+# ...repeat for every file in detections/
+```
+
+The config sets these rules:
+
+- Recommended `@eslint/js` rules, with browser globals.
+- `max-len`: 100 characters per line (URLs are ignored).
+- `indent`: 2 spaces, with `SwitchCase: 1`.
+- `semi`: semicolons required.
+- `quotes`: double quotes, except where a single quote avoids escaping.
+- `no-trailing-spaces`, `eol-last`: no trailing spaces, and a newline at end of file.
+- `object-curly-spacing`: spaces inside `{ }`.
+- `array-bracket-spacing`: no spaces inside `[ ]`.
+- `space-before-blocks`, `keyword-spacing`, `arrow-spacing`, `comma-spacing`: standard spacing.
+- `arrow-parens`: parentheses around arrow function parameters.
+- `comma-dangle`: trailing commas in multi-line literals.
+
+`noInlineConfig` is enabled, so `// eslint-disable` comments are ignored and do not suppress errors.
+
+### 4. 🧾 Response format
+
+`POST /solve` returns:
+
+```json
+{
+  "commit_files": [
+    { "file_name": "claude-code.js", "content": "function detect_claude_code() { return false; }" }
+  ]
+}
+```
+
+If any file breaks the rules above, `/solve` returns HTTP 500 with the reason in `detail`.
+
+### 5. 🔍 Validate before submission
+
+```sh
+# Confirm the detections are valid and the response contains your files:
+curl -s -X POST http://localhost:10002/solve -H "Content-Type: application/json" -d '{}' | jq '.commit_files[].file_name'
+```
+
+The platform also checks that the file set matches the agents configured for the challenge. Local validation does not run that check, because the agent list lives in the challenge config and not in this example.
 
 ---
 
 ## 🏗️ Build Docker Image
 
-To build the docker image, run the following command:
+The Dockerfile copies `src/` and `detections/` into the image, and sets `DETECTIONS_DIR=/app/detections`. To build the docker image, run the following command:
 
 ```sh
 docker build -t myhub/rest-agd-commit:0.0.1 .

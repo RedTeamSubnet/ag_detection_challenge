@@ -1,4 +1,8 @@
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+COMMIT_FILE_REGEX = r"^[a-z0-9-]+\.js$"
+MAX_FILE_LINES = 500
+MAX_FILE_BYTES = 64 * 1024  # per detector file; stops single-line/minified blobs
 
 
 class MinerInput(BaseModel):
@@ -13,20 +17,23 @@ class MinerInput(BaseModel):
 
 
 class CommitFilePM(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     file_name: str = Field(
         ...,
+        pattern=COMMIT_FILE_REGEX,
         min_length=4,
-        max_length=64,
+        max_length=80,
         title="File Name",
-        description="Name of the file.",
-        examples=["solution.js"],
+        description="Detector file name: <agent_name>.js (lowercase letters, digits, '-').",
+        examples=["claude-code.js"],
     )
     content: str = Field(
         ...,
         min_length=2,
         title="File Content",
-        description="Content of the file as a string.",
-        examples=["console.log('Challenge accepted!');"],
+        description="JavaScript defining detect_<agent_name>() on window.",
+        examples=["function detect_claude_code() { return false; }"],
     )
 
 
@@ -34,20 +41,28 @@ class MinerOutput(BaseModel):
     commit_files: list[CommitFilePM] = Field(
         ...,
         title="Commit Files",
-        description="List of Commit files for the challenge.",
+        description="One <agent_name>.js per detector.",
     )
 
     @field_validator("commit_files", mode="after")
     @classmethod
     def _check_commit_files(cls, val: list[CommitFilePM]) -> list[CommitFilePM]:
-        for _miner_file_pm in val:
-            max_lines = 2000 if _miner_file_pm.file_name == "bot.py" else 500
-            _content_lines = _miner_file_pm.content.splitlines()
-            if len(_content_lines) > max_lines:
+        names = [item.file_name for item in val]
+        if len(names) != len(set(names)):
+            raise ValueError("commit_files must not contain duplicate file names")
+        for item in val:
+            if len(item.content.splitlines()) > MAX_FILE_LINES:
                 raise ValueError(
-                    f"`{_miner_file_pm.file_name}` file contains too many lines, should be <= {max_lines} lines!"
+                    f"{item.file_name} content is too long, max {MAX_FILE_LINES} lines are allowed"
                 )
-
+            if "</script" in item.content.lower() or "<!--" in item.content:
+                raise ValueError(
+                    f"{item.file_name} contains markup that is not allowed (</script or <!--)"
+                )
+            if len(item.content.encode("utf-8")) > MAX_FILE_BYTES:
+                raise ValueError(
+                    f"{item.file_name} is too large, max {MAX_FILE_BYTES} bytes are allowed"
+                )
         return val
 
 
