@@ -81,10 +81,12 @@ fi
 ## --- Main --- ##
 main()
 {
-	local _current_version
+	local _current_version _tag
 	_current_version="$(./scripts/get-version.sh)"
-	echo "[INFO]: Creating release for version: 'v${_current_version}'..."
-	gh release create "v${_current_version}" ./dist/* --generate-notes
+	# Git tag is vMAJOR.MINOR.PATCH (no date suffix), so `pip install git+...@vX.Y.Z` works.
+	_tag="v${_current_version%%-*}"
+	echo "[INFO]: Creating release for tag: '${_tag}'..."
+	gh release create "${_tag}" ./dist/* --generate-notes
 	echo "[OK]: Done."
 }
 

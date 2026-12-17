@@ -26,7 +26,7 @@ fi
 
 ## --- Variables --- ##
 # Load from environment variables:
-VERSION_FILE_PATH="${VERSION_FILE_PATH:-./src/ag_detection/__version__.py}"
+VERSION_FILE_PATH="${VERSION_FILE_PATH:-./src/bv_challenge/__version__.py}"
 
 
 _BUMP_TYPE=""
@@ -112,7 +112,8 @@ main()
 	_current_version="$(./scripts/get-version.sh)"
 	echo "[OK]: Current version: '${_current_version}'"
 
-	# Version format: MAJOR.MINOR.PATCH-YYMMDD (e.g. 5.1.0-261209), YYMMDD = UTC release date.
+	# Version format: MAJOR.MINOR.PATCH-YYMMDD (e.g. 0.1.0-261217). The date suffix is the
+	# UTC release date and only goes into the Docker image tag. The git tag is vMAJOR.MINOR.PATCH.
 	# Split the base (MAJOR.MINOR.PATCH) from the date suffix:
 	local _base_version=${_current_version%%-*}
 	local _major _minor _patch
@@ -132,6 +133,7 @@ main()
 		_new_base="${_major}.${_minor}.$((_patch + 1))"
 	fi
 	local _new_version="${_new_base}-${_release_date}"
+	local _tag="v${_new_base}"
 
 	echo "[INFO]: Bumping version to '${_new_version}'..."
 	# Update the version file with the new version:
@@ -148,22 +150,21 @@ main()
 		echo "[OK]: Done."
 
 		if [ "${_IS_TAG}" == true ]; then
-			echo "[INFO]: Tagging 'v${_new_version}'..."
-			if git rev-parse "v${_new_version}" > /dev/null 2>&1; then
-				echo "[ERROR]: 'v${_new_version}' tag is already exists!" >&2
+			echo "[INFO]: Tagging '${_tag}'..."
+			if git rev-parse -q --verify "refs/tags/${_tag}" > /dev/null 2>&1; then
+				echo "[ERROR]: '${_tag}' tag already exists!" >&2
 				exit 1
 			fi
-			git tag "v${_new_version}" || exit 2
+			git tag "${_tag}" || exit 2
 			echo "[OK]: Done."
 		fi
 
 		if [ "${_IS_PUSH}" == true ]; then
-			echo "[INFO]: Pushing 'v${_new_version}'..."
-			git push || exit 2
+			echo "[INFO]: Pushing '${_new_version}'..."
+			git push origin HEAD || exit 2
 
 			if [ "${_IS_TAG}" == true ]; then
-				# shellcheck disable=SC1083
-				git push "$(git rev-parse --abbrev-ref --symbolic-full-name @{upstream} | sed 's/\/.*//')" "v${_new_version}" || exit 2
+				git push origin "${_tag}" || exit 2
 			fi
 			echo "[OK]: Done."
 		fi
