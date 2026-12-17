@@ -6,24 +6,24 @@ challenge:
   next_sec: 5.0
   request_sec: 60
   agents:
-    - name: "claude-code"
+    - name: "claude-code" #need to fix
       path: "/agent-cli/claude-code/run"
-      body: { startup_url: "{startup_url}", timeout_sec: 30 }
+      body: { startup_url: "{startup_url}", timeout_sec: 60 }
     - name: "codex"
       path: "/agent-browser/codex/visit"
-      body: { startup_url: "{startup_url}", timed_close_sec: 30 }
+      body: { startup_url: "{startup_url}", timed_close_sec: 60 }
     - name: "muse"
-      path: "/agent-cli/muse/run"
-      body: { startup_url: "{startup_url}", timeout_sec: 30 }
-    - name: "cursor"
+      path: "/agent-browser/muse/visit"
+      body: { startup_url: "{startup_url}", timed_close_sec: 60 }
+    - name: "cursor" # need to fix
       path: "/agent-cli/cursor/run"
-      body: { startup_url: "{startup_url}", timeout_sec: 30 }
+      body: { startup_url: "{startup_url}", timeout_sec: 60 }
     - name: "comet"
       path: "/agent-browser/comet/once"
       body: { startup_url: "{startup_url}", timed_close_sec: 30 }
     - name: "hark"
       path: "/agent-browser/hark/open"
-      body: { startup_url: "{startup_url}", timed_close_sec: 30 }
+      body: { startup_url: "{startup_url}", timed_close_sec: 45 }
     - name: "aside-prompt"
       path: "/agent-browser/aside/prompt"
       body: { startup_url: "{startup_url}", timeout_sec: 30 }
@@ -33,7 +33,7 @@ challenge:
     - name: "claude-duet"
       path: "/agent-browser/aibo/visit"
       body: { startup_url: "{startup_url}" }
-    - name: "grok"
+    - name: "grok" # need to fix
       path: "/agent-api/grok/run"
       body: { startup_url: "{startup_url}" }
     - name: "manus"
@@ -48,4 +48,4 @@ challenge:
   human:
     name: "human"
     path: "/browsers/once"
-    body: { startup_url: "{startup_url}", timed_close_sec: 30, wait_close: false }
+    body: { startup_url: "{startup_url}", timed_close_sec: 10, wait_close: false }
