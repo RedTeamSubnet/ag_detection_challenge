@@ -112,21 +112,26 @@ main()
 	_current_version="$(./scripts/get-version.sh)"
 	echo "[OK]: Current version: '${_current_version}'"
 
-	# Split the version string into its components:
+	# Version format: MAJOR.MINOR.PATCH-YYMMDD (e.g. 5.1.0-261209), YYMMDD = UTC release date.
+	# Split the base (MAJOR.MINOR.PATCH) from the date suffix:
+	local _base_version=${_current_version%%-*}
 	local _major _minor _patch
-	_major=$(echo "${_current_version}" | cut -d. -f1)
-	_minor=$(echo "${_current_version}" | cut -d. -f2)
-	_patch=$(echo "${_current_version}" | cut -d. -f3)
+	_major=$(echo "${_base_version}" | cut -d. -f1)
+	_minor=$(echo "${_base_version}" | cut -d. -f2)
+	_patch=$(echo "${_base_version}" | cut -d. -f3)
+	local _release_date
+	_release_date="$(date -u +%y%m%d)"
 
-	local _new_version=${_current_version}
-	# Determine the new version based on the type of bump:
+	local _new_base=${_base_version}
+	# Determine the new base version based on the type of bump:
 	if [ "${_BUMP_TYPE}" == "major" ]; then
-		_new_version="$((_major + 1)).0.0"
+		_new_base="$((_major + 1)).0.0"
 	elif [ "${_BUMP_TYPE}" == "minor" ]; then
-		_new_version="${_major}.$((_minor + 1)).0"
+		_new_base="${_major}.$((_minor + 1)).0"
 	elif [ "${_BUMP_TYPE}" == "patch" ]; then
-		_new_version="${_major}.${_minor}.$((_patch + 1))"
+		_new_base="${_major}.${_minor}.$((_patch + 1))"
 	fi
+	local _new_version="${_new_base}-${_release_date}"
 
 	echo "[INFO]: Bumping version to '${_new_version}'..."
 	# Update the version file with the new version:
