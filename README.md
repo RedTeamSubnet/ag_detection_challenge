@@ -1,6 +1,6 @@
 # Agent Detection Challenge
 
-Agent Detection Challenge is a RedTeam Subnet evaluation service. A miner submits detector files (one per configured agent). The service opens a detection page, has each configured agent and two human sessions visit it, collects the detector results, and returns a score.
+Agent Detection Challenge is a RedTeam Subnet evaluation service. A miner submits detector files (one per configured agent). The service opens a detection page, has each configured agent and two human sessions visit it, collects the detector results, and returns a score. For the full picture, read [How the challenge works](docs/challenge-overview.md).
 
 ## Components
 
@@ -66,7 +66,7 @@ Copy `.env.example` before changing values. Keep secrets and deployment-specific
 | `AGD_CHALLENGE_API_LOGS_DIR` | `/var/log/rest-agd-challenge` | Log directory inside the container.                                                                            |
 | `AGD_CHALLENGE_API_DATA_DIR` | `/var/lib/rest-agd-challenge` | Data directory inside the container.                                                                           |
 | `TS_AUTHKEY`                 | empty                         | Tailscale auth key; needed only on first start.                                                                |
-| `TS_HOSTNAME`                | `random-hostname`             | Tailscale hostname.                                                                                            |
+| `TS_HOSTNAME`                | `agd-challenge`               | Tailscale hostname.                                                                                            |
 
 The configured agents, their endpoint paths, the agent service base URL, the web base URL, and timing (`wait_sec`, `next_sec`, `request_sec`) are defined in `src/ag_detection/challenge/api/configs/challenge.yml`. Detector files are named `<agent_name>.js`; the configured agents are `claude-code`, `codex`, `muse`, `cursor`, `comet`, `hark`, `aside-prompt`, `aside-open`, `claude-duet`, `grok`, `manus`, `gemini`, and `browserbase`, plus two human sessions.
 
@@ -122,11 +122,18 @@ If the run errors, the score is `0.0`.
 - Check the service logs with `./compose.sh logs -f` when diagnosing a failed run. Logs are written under `volumes/storage/rest-agd-challenge/logs`.
 - Miner submissions are untrusted code. Run the stack on a controlled host and keep the score API key out of version control.
 
+## Documentation
+
+| Document | Read it for |
+| --- | --- |
+| [How the challenge works](docs/challenge-overview.md) | What a miner submits, the run flow, the agents, and detector rules. Start here. |
+| [Scoring feedback and payload format](docs/feedback.md) | Session states, `GET /result` fields, `POST /_payload` format, scoring formula, and limits. |
+| [Report token flow](docs/token-flow.html) | How the one-time `X-Report-Token` is issued and spent. |
+| [Miner commit example](examples/miner_commit/README.md) | Running the sample miner API, and the file rules checked by its ESLint config. |
+
 ## Development and references
 
 ```sh
 pip install -e .[dev]
 pre-commit install
 ```
-
-- [Scoring feedback and payload format](docs/feedback.md)

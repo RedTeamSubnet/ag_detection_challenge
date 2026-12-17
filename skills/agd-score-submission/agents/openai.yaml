@@ -1,4 +1,0 @@
-interface:
-  display_name: "Submit Agent Detection Score"
-  short_description: "Submit local bot code to the Agent Detection Challenge score API."
-  default_prompt: "Submit the bot.py and Dockerfile from this repository to its /score endpoint."

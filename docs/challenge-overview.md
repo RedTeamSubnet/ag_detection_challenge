@@ -38,7 +38,7 @@ if (typeof window !== 'undefined') window.detect_claude_code = detect_claude_cod
 ## 4. Run flow
 
 1. `POST /score` with the detector files. The service writes them to the detections directory.
-2. The service builds one session per configured agent (13 today) and two human sessions. It shuffles them.
+2. The service builds one session per agent listed in `challenge.yml` and two human sessions. It shuffles them.
 3. For each session, in order:
    - The service asks the matching agent (or opens the browser for a human) to visit `/_web?session_id=...&run_id=...`.
    - The service waits for the arrival. If none comes within the wait window, the session is `timed_out`.
@@ -57,7 +57,6 @@ The table lists every configured agent, the way the service reaches it, and what
 | Agent | Reached by | How it visits the page |
 | --- | --- | --- |
 | `claude-code` | `agent-cli/claude-code/run` | Claude Code CLI is started with a prompt to open the URL in a browser. |
-| `muse` | `agent-cli/muse/run` | Muse CLI is started with a prompt to open the URL in a browser. |
 | `cursor` | `agent-cli/cursor/run` | Cursor CLI is started with a prompt to open the URL in a browser. |
 
 These agents drive a real browser through their own tooling. Their browser activity can differ from a human's in timing, input events, and automation flags.
@@ -66,6 +65,7 @@ These agents drive a real browser through their own tooling. Their browser activ
 
 | Agent | Reached by | How it visits the page |
 | --- | --- | --- |
+| `muse` | `agent-browser/muse/visit` | Muse.app is brought to the front, receives the visit prompt for the URL, then is quit after the timeout. |
 | `codex` | `agent-browser/codex/visit` | The ChatGPT/Codex app receives a visit request, the session waits, then the app is quit. |
 | `gemini` | `agent-browser/gemini/visit` | The Gemini app composer receives `visit <url>` and Enter is pressed. |
 | `claude-duet` | `agent-browser/aibo/visit` | The Claude Duet chat composer receives `visit <url>` and Enter is pressed. |
