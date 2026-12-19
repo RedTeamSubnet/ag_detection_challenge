@@ -7,9 +7,9 @@ challenge:
   request_sec: 60
   max_visits: 3
   agents:
-    - name: "claude-code" #need to fix
-      path: "/agent-cli/claude-code/run"
-      body: { startup_url: "{startup_url}", timeout_sec: 60 }
+    - name: "claude-code"
+      path: "/agent-browser/claude-app/visit"
+      body: { startup_url: "{startup_url}", timed_close_sec: 60 }
     - name: "codex"
       path: "/agent-browser/codex/visit"
       body: { startup_url: "{startup_url}", timed_close_sec: 60 }
