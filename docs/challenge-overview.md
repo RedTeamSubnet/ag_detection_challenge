@@ -25,7 +25,7 @@ function detect_claude_code() {
 if (typeof window !== 'undefined') window.detect_claude_code = detect_claude_code;
 ```
 
-- The file set must match the configured agents exactly. Missing, extra, or duplicate names are rejected with `422`.
+- The file set must match the configured agents exactly. Missing, extra, or duplicate names are rejected with `422`. The current production set is 12 files: `claude-code.js`, `codex.js`, `muse.js`, `comet.js`, `hark.js`, `aside-prompt.js`, `aside-open.js`, `claude-duet.js`, `grok.js`, `manus.js`, `gemini.js`, `browserbase.js`. See section 5.1.
 
 ## 3. Hard rules for detectors
 
@@ -37,65 +37,88 @@ if (typeof window !== 'undefined') window.detect_claude_code = detect_claude_cod
 
 ## 4. Run flow
 
-1. `POST /score` with the detector files. The service writes them to the detections directory.
-2. The service builds one session per agent listed in `challenge.yml` and two human sessions. It shuffles them.
-3. For each session, in order:
-   - The service asks the matching agent (or opens the browser for a human) to visit `/_web?session_id=...&run_id=...`.
-   - The service waits for the arrival. If none comes within the wait window, the session is `timed_out`.
-   - The detection page runs the detectors and posts the results to `POST /_payload`.
-   - The service waits a short pause before the next session.
-4. The run is scored and `POST /score` returns the final score. Use `GET /result` to see the per-session outcome.
+Three services take part: the **challenge API** (this repo, `src/ag_detection/challenge`) scores the run; the **agent service** (`src/modules/rest-agent-automation`) receives the visit requests and drives each agent; the **detection page** (`/_web`, served by the challenge API and exposed through Tailscale Funnel) runs the detectors.
 
-A human session that reports any detector firing fails the whole run, so a detector that fires for humans costs everything.
+1. `POST /score` with the detector files. The challenge API writes them to the detections directory.
+2. The challenge API builds one session per entry in `challenge.yml` `agents` plus **two** human sessions (`HUMAN_SESSION_COUNT = 2`), and shuffles them.
+3. For each session, in order:
+   - The challenge API calls the agent service endpoint for that session (`agent_base` + `path`, with the body's `{startup_url}` replaced by `/_web?session_id=...&run_id=...`). Human sessions call `/browsers/once` on the challenge API itself.
+   - The agent service asks the agent to open that URL (or opens the browser, for a human).
+   - The challenge API waits `wait_sec` (default 10 s) for the arrival at `/_web`. If none comes, the session moves on and may still arrive later.
+   - On arrival, the detection page runs the detectors and posts the results to `POST /_payload`. The challenge API waits up to `request_sec` (default 60 s) for that report.
+   - The run pauses `next_sec` (default 5 s) before the next session.
+4. Stragglers get one more `request_sec` window to arrive and one more to report. Anything not reported is `failed`.
+5. The run is scored and `POST /score` returns the final score. Use `GET /result` to see the per-session outcome.
+
+Each arrival is counted as a visit, up to `max_visits` (default 3) per session. The report token is one-time and tied to the latest visit.
+
+A human session that reports any detector firing fails the whole run, and the run stops early, so a detector that fires for humans costs everything.
 
 ## 5. The agents
 
-The table lists every configured agent, the way the service reaches it, and what it is. Agents are grouped by how they run. Use this to design your detector: each group leaves different traces in the browser.
+The agent service exposes many agents, grouped by how they run. Each group leaves different traces in the browser. Only the agents listed in `challenge.yml` take part in a run; the others are catalogued here for reference.
 
-### 5.1 Desktop CLI agents (run through a local command)
+### 5.1 Enabled agents (production run)
 
-| Agent | Reached by | How it visits the page |
+All agents below are enabled in `src/ag_detection/challenge/api/configs/challenge.yml`. Each one needs a detector file named after its `name`. Together with the two human sessions, a run has 14 sessions.
+
+| Agent (detector name) | Endpoint on agent service | Body sent | What it does |
+| --- | --- | --- | --- |
+| `claude-code` | `/agent-browser/claude-app/visit` | `timed_close_sec: 60` | Opens Claude.app, waits for the composer, pastes a visit prompt for the URL, waits, then quits the app. |
+| `codex` | `/agent-browser/codex/visit` | `timed_close_sec: 60` | Sends a visit request to the Codex app, waits, then quits the app. |
+| `muse` | `/agent-browser/muse/visit` | `timed_close_sec: 60` | Brings Muse.app to the front, sends the visit prompt, then quits the app after the timeout. |
+| `comet` | `/agent-browser/comet/once` | `timed_close_sec: 30` | Starts a fresh Comet browser, opens the URL, then closes all tabs and quits. |
+| `hark` | `/agent-browser/hark/open` | `timed_close_sec: 45` | Sends `open <url>` to the Hark chat window, then closes the Hark window (Hark keeps running). |
+| `aside-prompt` | `/agent-browser/aside/prompt` | `timeout_sec: 30` | Asks Aside's agent with a prompt to open the page, then quits Aside. |
+| `aside-open` | `/agent-browser/aside/open` | `timed_close_sec: 30` | Opens the page directly in Aside Browser, waits, then quits Aside. |
+| `claude-duet` | `/agent-browser/aibo/visit` | none | Sends `visit <url>` to the Claude Duet chat composer and presses Enter. |
+| `grok` | `/agent-browser/grok-app/visit` | `timed_close_sec: 30` | Opens Grok Bot, pastes the visit prompt, waits, then quits the app. |
+| `manus` | `/agent-api/manus/run` | none | Sends a prompt to the Manus Agent API. |
+| `gemini` | `/agent-browser/gemini/visit` | none | Sends `visit <url>` to the Gemini app composer and presses Enter. |
+| `browserbase` | `/agent-api/browserbase/visit` | `timed_close_sec: 30` | Creates a Browserbase cloud browser session, loads the URL, keeps it open, then closes it. |
+
+Note that the detector name `claude-code` does not match the Claude Code CLI (`/agent-cli/claude-code/run`). The enabled entry drives the **Claude.app** desktop app. Name and path together identify the agent, so keep them consistent when you add or change entries.
+
+`aside-prompt` is configured with `timeout_sec`, while the other timed entries use `timed_close_sec`. Confirm the endpoint honours that key, or align the config.
+
+### 5.2 Desktop app agents (`/agent-browser/...`, macOS, controlled through AppleScript)
+
+| Agent | Endpoint | How it visits the page |
 | --- | --- | --- |
-| `claude-code` | `agent-cli/claude-code/run` | Claude Code CLI is started with a prompt to open the URL in a browser. |
-| `cursor` | `agent-cli/cursor/run` | Cursor CLI is started with a prompt to open the URL in a browser. |
+| Claude.app (`claude-code`) | `/agent-browser/claude-app/visit` | Opens Claude.app, waits for its composer, pastes the visit prompt, waits, then quits the app. |
+| Codex app (`codex`) | `/agent-browser/codex/visit` | Sends a visit request to the Codex app, waits `timed_close_sec`, then quits the app. |
+| Muse.app (`muse`) | `/agent-browser/muse/visit` | Brings Muse.app to the front, sends the visit prompt, then quits the app after the timeout. |
+| Claude Duet (`claude-duet`) | `/agent-browser/aibo/visit` | Sends `visit <url>` to the Claude Duet chat composer and presses Enter. |
+| Gemini app (`gemini`) | `/agent-browser/gemini/visit` | Sends `visit <url>` to the Gemini app composer and presses Enter. |
+| Grok Bot (`grok`) | `/agent-browser/grok-app/visit` | Opens Grok Bot, waits for its composer, pastes the visit prompt, waits, then quits the app. |
+| Hark (`hark`) | `/agent-browser/hark/open` | Sends `open <url>` to the Hark chat window, then closes the Hark window after the timeout (Hark keeps running). |
 
-These agents drive a real browser through their own tooling. Their browser activity can differ from a human's in timing, input events, and automation flags.
+These are native apps. The page is opened from inside the app, so the browser context, referrer, and user-agent can differ from a normal browser tab.
 
-### 5.2 Desktop app agents (macOS, controlled through AppleScript)
+### 5.3 Privacy and agent browsers (`/agent-browser/...`)
 
-| Agent | Reached by | How it visits the page |
+| Agent | Endpoint | How it visits the page |
 | --- | --- | --- |
-| `muse` | `agent-browser/muse/visit` | Muse.app is brought to the front, receives the visit prompt for the URL, then is quit after the timeout. |
-| `codex` | `agent-browser/codex/visit` | The ChatGPT/Codex app receives a visit request, the session waits, then the app is quit. |
-| `gemini` | `agent-browser/gemini/visit` | The Gemini app composer receives `visit <url>` and Enter is pressed. |
-| `claude-duet` | `agent-browser/aibo/visit` | The Claude Duet chat composer receives `visit <url>` and Enter is pressed. |
-| `hark` | `agent-browser/hark/open` | The Hark chat window receives `open <url>`, then Hark is quit after the timeout. |
-
-These agents are native apps. The page is opened from inside the app, so the browser context, referrer, and user-agent can differ from a normal browser tab.
-
-### 5.3 Privacy and agent browsers
-
-| Agent | Reached by | How it visits the page |
-| --- | --- | --- |
-| `comet` | `agent-browser/comet/once` | A fresh Comet browser is started with an empty profile, opens the URL, then closes all tabs and quits. |
-| `aside-open` | `agent-browser/aside/open` | The Aside browser opens the URL directly, then quits. |
-| `aside-prompt` | `agent-browser/aside/prompt` | The Aside agent is given a prompt to open the URL, then Aside quits. |
+| Comet (`comet`) | `/agent-browser/comet/once` | Starts a fresh Comet browser, opens the URL, then closes all tabs and quits after the timeout. |
+| Aside, open URL (`aside-open`) | `/agent-browser/aside/open` | Opens the page directly in Aside Browser, waits, then quits Aside. |
+| Aside, prompt (`aside-prompt`) | `/agent-browser/aside/prompt` | Asks Aside's agent with a prompt to open the page, then quits Aside. |
 
 Each browser run starts clean, so state from earlier sessions should not be relied on.
 
-### 5.4 Cloud and API agents
+### 5.4 Cloud and API agents (`/agent-api/...`)
 
-| Agent | Reached by | How it visits the page |
+| Agent | Endpoint | How it visits the page |
 | --- | --- | --- |
-| `browserbase` | `agent-api/browserbase/visit` | A new Browserbase cloud browser session is created, the page is loaded with a remote browser over CDP, kept open, then closed. |
-| `grok` | `agent-api/grok/run` | The Grok API is sent a prompt that asks it to visit the URL. |
-| `manus` | `agent-api/manus/run` | The Manus agent API is sent a prompt that asks it to visit the URL. |
+| Browserbase (`browserbase`) | `/agent-api/browserbase/visit` | Creates a Browserbase cloud browser session, loads the URL with a real browser, keeps it open for `timed_close_sec`, then closes the session. |
+| Manus (`manus`) | `/agent-api/manus/run` | Sends a prompt to the Manus Agent API. |
 
-Cloud browsers run in a data centre, not on the agent owner's machine. Their IP, fingerprint, and headless behaviour differ from a local browser. API agents may not render the page at all, so the detector has to handle a page that is only partly loaded.
+Available but not enabled: ChatGPT Agent (`/agent-api/chatgpt/run`) and Gemini with Google Search grounding (`/agent-api/gemini/search`).
+
+Cloud browsers run in a data centre, not on the agent owner's machine. Their IP, fingerprint, and headless behaviour differ from a local browser. API agents may not render the page at all, so the detector has to handle a page that is only partly loaded, or not loaded.
 
 ### 5.5 Human sessions
 
-Two sessions per run open a browser for a human at `/browsers/once` (with the page left open). Both must pass: no detector may fire. Human sessions are the main check against detectors that fire on ordinary browsing.
+Two sessions per run call `/browsers/once` on the challenge API, which opens a browser for a human at the detection page with `timed_close_sec: 10` and `wait_close: false` (the tab is closed in the background). Both must pass: no detector may fire. Human sessions are the main check against detectors that fire on ordinary browsing.
 
 ## 6. Setup variety you should expect
 
