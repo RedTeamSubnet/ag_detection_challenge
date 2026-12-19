@@ -1,6 +1,8 @@
 [submodule "src/modules/rest-agent-automation"]
 	path = src/modules/rest-agent-automation
 	url = ../rest-agent-automation.git
+	update = none
 [submodule "src/modules/web-page"]
 	path = src/modules/web-page
 	url = ../web-rt-hb-login-page.git
+	update = none
