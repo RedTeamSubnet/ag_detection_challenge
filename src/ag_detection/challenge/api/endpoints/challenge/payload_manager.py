@@ -60,7 +60,8 @@ class PayloadManager:
                 "detected_agents": [],
                 "collided": False,
                 "outcome": None,
-                "token_issued": False,
+                "visits": 0,
+                "token_pending": False,
                 "report_token_hash": None,
                 "report_token_expires_at": 0.0,
             }
@@ -119,29 +120,35 @@ class PayloadManager:
                 session["report_token_hash"] = None
 
     def record_arrival(self, session_id: str, run_id: str) -> bool:
-        """Mark the session arrived. Single-use: a second arrival for the same session is refused."""
+        """Count a visit to /_web. Up to challenge.max_visits visits per session; closed once reported or timed out."""
         with _lock:
             session = self._find(session_id, run_id)
-            if session is None or session["arrived"] or session["status"] in ("timed_out", "reported"):
+            if (
+                session is None
+                or session["status"] in ("timed_out", "reported")
+                or session["visits"] >= config.challenge.max_visits
+            ):
                 return False
+            session["visits"] += 1
+            session["token_pending"] = True
             session["arrived"] = True
             if session["status"] in ("pending", "sent"):
                 session["status"] = "arrived"
             return True
 
     def issue_report_token(self, session_id: str, run_id: str) -> Optional[str]:
-        """Issue the one-time report token. Only once per arrived session; None otherwise."""
+        """Issue a one-time report token: one per visit. Latest visit's token replaces earlier ones."""
         with _lock:
             session = self._find(session_id, run_id)
             if (
                 session is None
                 or not session["arrived"]
-                or session["token_issued"]
+                or not session["token_pending"]
                 or session["status"] != "arrived"
             ):
                 return None
             token = secrets.token_urlsafe(32)
-            session["token_issued"] = True
+            session["token_pending"] = False
             session["report_token_hash"] = _hash_token(token)
             session["report_token_expires_at"] = time.monotonic() + REPORT_TOKEN_TTL_SEC
             return token
@@ -232,7 +239,7 @@ class PayloadManager:
             result = copy.deepcopy(self._run)
             for session in result["sessions"]:
                 session.pop("report_token_hash", None)
-                session.pop("token_issued", None)
+                session.pop("token_pending", None)
                 session.pop("report_token_expires_at", None)
             result["reported_agent_names"] = [
                 session["agent_name"]

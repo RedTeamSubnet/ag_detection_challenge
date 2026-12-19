@@ -32,6 +32,7 @@ class ChallengeConfig(FrozenBaseConfig):
     wait_sec: int = Field(default=60, ge=1)
     next_sec: float = Field(default=5.0, ge=0.0)
     request_sec: int = Field(default=10, ge=1)
+    max_visits: int = Field(default=3, ge=1)
 
     @field_validator("api_key", "agent_key")
     @classmethod

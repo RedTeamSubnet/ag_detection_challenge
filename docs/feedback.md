@@ -11,9 +11,9 @@ This page describes what a scoring run produces: the score, the `GET /result` pa
    The files are written to the detections directory for this run only.
 2. The service builds one session per configured agent plus `2` human sessions, shuffles them, and
    visits them one at a time.
-3. Each session is opened at `/_web?session_id=...&run_id=...`. The visit records the arrival, once.
+3. Each session is opened at `/_web?session_id=...&run_id=...`. Each visit records an arrival. A session accepts up to `max_visits` visits (default `3`).
    The page contains this run's detector code, but it is inert: it sits in `text/plain` blocks.
-4. The page's bootstrap script requests the report token from `GET /_web/token`, once. Only after it
+4. The page's bootstrap script requests a report token from `GET /_web/token`, once per visit. Only after it
    holds the token does it insert the detector code and run the detectors.
 5. The bootstrap posts the results to `POST /_payload` with the `X-Report-Token` header. The token is
    spent by that post.
@@ -31,7 +31,7 @@ Each session has a `status` and, once the run is scored, an `outcome`.
 |----------|---------|
 | `pending` | Not yet sent |
 | `sent` | Agent request sent, no arrival yet |
-| `arrived` | Session arrived at `/_web`; report token may be issued; payload not yet received |
+| `arrived` | Session visited `/_web` (up to `max_visits` times); report token may be issued per visit; payload not yet received |
 | `reported` | Payload received and recorded |
 | `timed_out` | No arrival, or arrived with no payload within the window; token revoked |
 
@@ -62,9 +62,9 @@ If the run errors, the score is `0.0` and `phase` is `error`.
 The detection page posts one result per configured agent. The request must carry the
 `X-Report-Token` header with the token issued for that session on arrival.
 
-- The token is random (32 bytes), issued once per session by `GET /_web/token`, stored only as a hash,
-  valid for 120 seconds after issue, and single-use. It is revoked when the run ends.
-- Arrival is single-use too: reloading the page or opening `/_web` again for the same session is refused.
+- The token is random (32 bytes), issued once per visit by `GET /_web/token`, stored only as a hash,
+  valid for 120 seconds after issue, and single-use. A new visit issues a new token and replaces the previous one. It is revoked when the run ends.
+- Arrival is capped per session, not single-use: `/_web` accepts up to `challenge.max_visits` visits (set in `challenge.yml`). Visits beyond that are refused, as are visits after the session is reported or timed out.
 - The API key is never sent to the detection page and is not accepted on `/_payload`.
 - Detector code runs in the same page as the bootstrap, but only after the token is held. The token
   lives in a closure and never appears in the DOM, cookies, or the URL. The bootstrap captures the
@@ -100,8 +100,8 @@ For a human session, `detected` true for any entry means the human failed.
 |----------|--------|---------|
 | `POST /_payload` | `200` | Payload recorded (`"Payload recorded."`) |
 | `POST /_payload` | `401` | Missing, wrong, expired, or already used `X-Report-Token`. Also returned for an unknown session, so the response does not reveal which sessions exist |
-| `GET /_web/token` | `200` | Returns `{"token": ...}`. Once per arrived session |
-| `GET /_web/token` | `404` | No token: unknown session, not arrived, or already issued |
+| `GET /_web/token` | `200` | Returns `{"token": ...}`. Once per visit |
+| `GET /_web/token` | `404` | No token: unknown session, not arrived, or no unissued visit left |
 | `POST /_payload` | `422` | Invalid payload (results do not match the configured agents, bad ids, etc.) |
 | `POST /_payload` | `413` | Request body too large |
 | `GET /_web` | `404` | Missing `session_id`/`run_id`, unknown session, or a session that is already reported or timed out |
